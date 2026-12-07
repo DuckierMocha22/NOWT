@@ -20,8 +20,8 @@ namespace NOWT
     {
         public const string Guid = "nowt.core";
         public const string Name = "NOWT-Core";
-        /// <summary>One version for every module; they ship together.</summary>
-        public const string Version = "0.22.0";
+        /// <summary>One version for every module; they ship together. Keep in step with &lt;Version&gt; in Directory.Build.props.</summary>
+        public const string Version = "0.22.1";
 
         internal static ManualLogSource Log;
         internal static CoreSettings Cfg;
