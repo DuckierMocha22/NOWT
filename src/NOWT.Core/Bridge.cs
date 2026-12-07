@@ -1,0 +1,41 @@
+using System;
+using UnityEngine;
+
+namespace NOWT
+{
+    /// <summary>
+    /// What one module needs to know about another. Each module fills in the parts it owns when it loads;
+    /// the defaults are what holds while that module isn't installed. Nothing here needs the other module's
+    /// DLL, so any combination of NOWT-UI, NOWT-MouseFlight and NOWT-Tweaks works.
+    /// </summary>
+    internal static class Bridge
+    {
+        // --- From NOWT-MouseFlight ---
+
+        /// <summary>True while mouse aim is flying the plane (chase or cockpit).</summary>
+        public static Func<bool> MouseAimLive = () => false;
+
+        /// <summary>The aircraft mouse aim is flying, or null.</summary>
+        public static Func<Aircraft> MouseAimAircraft = () => null;
+
+        /// <summary>True while the mouse-aim ring is on screen (so HUD parts can keep clear of it).</summary>
+        public static Func<bool> AimRingShown = () => false;
+
+        // --- From NOWT-UI ---
+
+        /// <summary>True while NOWT-UI's HUD is on screen.</summary>
+        public static Func<bool> HudVisible = () => false;
+
+        /// <summary>True while the helicopter HUD's W marks the nose (the crosshair then hides its nose marker).</summary>
+        public static Func<bool> HeliNoseShown = () => false;
+
+        /// <summary>How far the helicopter nose symbol reaches from the nose point along a unit direction (reference px).</summary>
+        public static Func<Vector2, float> HeliNoseReach = _ => 0f;
+
+        /// <summary>True while the selected missile has a target but can't be fired yet (the crosshair shows an X).</summary>
+        public static Func<bool> CantFire = () => false;
+
+        /// <summary>True while the spawn screen's airbase list has the mouse (the big map mustn't drag then).</summary>
+        public static Func<bool> SpawnScreenBlocksMapDrag = () => false;
+    }
+}

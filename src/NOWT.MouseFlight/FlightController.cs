@@ -1,0 +1,441 @@
+using Rewired;
+using UnityEngine;
+
+namespace NOWT.MouseFlight
+{
+    /// <summary>
+    /// Turns the angle between the nose and the aim direction into pitch/roll/yaw.
+    ///
+    /// Game input conventions (from AutopilotPlane / Autopilot):
+    ///   pitch +  = nose DOWN,  roll + = bank RIGHT,  yaw + = nose RIGHT.
+    /// The game's ControlsFilter (fly-by-wire, G limiter) runs after these inputs.
+    /// </summary>
+    internal static class FlightController
+    {
+        /// <summary>True while a pitch/roll/yaw key is held and mouse aim is not steering.</summary>
+        public static bool ManualControl { get; private set; }
+
+        private static Player player;
+        private static float hoverPitchTrim, hoverBankTrim;
+        private static float finePitchI, fineYawI;
+        private static Aircraft lastAc;
+        private static Vector3 prevAim;
+        private static readonly float[] manualW = new float[3], manualVal = new float[3];
+
+        /// <summary>Per-axis keyboard override with a smooth hand-back to the controller.</summary>
+        private static float Blend(int i, bool held, float val, float ctrl, float dt, float handBack)
+        {
+            if (held) { manualW[i] = 1f; manualVal[i] = val; }
+            else manualW[i] = Mathf.Max(0f, manualW[i] - dt / handBack);
+            return Mathf.Lerp(ctrl, manualVal[i], manualW[i]);
+        }
+        private static float markNoseUp, markYawRight; // smoothed aim-point angular rate, body frame, deg/s
+
+        private class VtolInfo { public INozzleGauge Nozzle; public IWingAngleGauge Wing; public bool Any; }
+        private static readonly System.Collections.Generic.Dictionary<Aircraft, VtolInfo> vtolCache =
+            new System.Collections.Generic.Dictionary<Aircraft, VtolInfo>();
+
+        /// <summary>Swivel nozzles, tilt wings, ducted lift fans or a repulsorlift, and where to read the thrust angle.</summary>
+        private static VtolInfo Vtol(Aircraft ac)
+        {
+            if (vtolCache.TryGetValue(ac, out VtolInfo v)) return v;
+            if (vtolCache.Count > 64) vtolCache.Clear();
+            v = new VtolInfo();
+            foreach (Component c in ac.GetComponentsInChildren<Component>(true))
+            {
+                if (v.Nozzle == null && c is INozzleGauge n) v.Nozzle = n;
+                if (v.Wing == null && c is IWingAngleGauge w) v.Wing = w;
+            }
+            v.Any = v.Nozzle != null || v.Wing != null || ac.GetComponentInChildren<Repulsorlift>(true) != null;
+            vtolCache[ac] = v;
+            if (v.Any) Plugin.Log.LogInfo($"Flight: {ac.definition.name} is VTOL ({(v.Nozzle != null ? "nozzles" : v.Wing != null ? "tilt wing" : "repulsorlift")}); hover control while the thrust points down.");
+            return v;
+        }
+
+        /// <summary>How far the thrust points down, 0..1 (nozzle/wing 30 deg -> 0, 75 deg -> 1); -1 if unknown.</summary>
+        private static float ThrustDown(VtolInfo v)
+        {
+            try
+            {
+                if (v.Nozzle != null) return Mathf.InverseLerp(30f, 75f, v.Nozzle.GetNozzleAngle());
+                if (v.Wing != null) return Mathf.InverseLerp(30f, 75f, v.Wing.GetWingAngle());
+            }
+            catch { }
+            return -1f;
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<Aircraft, LandingGear[]> gearCache =
+            new System.Collections.Generic.Dictionary<Aircraft, LandingGear[]>();
+
+        private static bool WeightOnWheels(Aircraft ac)
+        {
+            if (!gearCache.TryGetValue(ac, out LandingGear[] gears))
+            {
+                if (gearCache.Count > 64) gearCache.Clear();
+                gears = ac.GetComponentsInChildren<LandingGear>(true);
+                gearCache[ac] = gears;
+            }
+            foreach (LandingGear lg in gears)
+                if (lg != null && lg.WeightOnWheel(0.05f)) return true;
+            return false;
+        }
+
+        /// <summary>
+        /// Oscillation guard. Aircraft with very strong controls (vectored thrust, reaction jets) can
+        /// rock side to side under the normal gains. Count fast reversals of the roll / yaw rate; while
+        /// they keep coming, turn that axis down for this aircraft type, then recover slowly.
+        /// </summary>
+        private class Osc { public float RollK = 1f, YawK = 1f, RollFlips, YawFlips, LastRoll, LastYaw, LogT; }
+        private static readonly System.Collections.Generic.Dictionary<string, Osc> oscByType =
+            new System.Collections.Generic.Dictionary<string, Osc>();
+
+        private static Osc UpdateOsc(Aircraft ac, float rollRate, float yawRate, bool active)
+        {
+            string key = ac.definition != null ? ac.definition.name : ac.name;
+            if (!oscByType.TryGetValue(key, out Osc o)) { o = new Osc(); oscByType[key] = o; }
+            float dt = Mathf.Min(Time.deltaTime, 0.1f);
+            if (!Plugin.Cfg.OscillationGuard.Value || dt <= 0f) { o.RollK = o.YawK = 1f; return o; }
+
+            float decay = Mathf.Exp(-dt / 1.5f);
+            o.RollFlips *= decay; o.YawFlips *= decay;
+            if (active)
+            {
+                if (Mathf.Abs(rollRate) > 12f && Mathf.Sign(rollRate) != Mathf.Sign(o.LastRoll) && Mathf.Abs(o.LastRoll) > 12f) o.RollFlips += 1f;
+                if (Mathf.Abs(yawRate) > 5f && Mathf.Sign(yawRate) != Mathf.Sign(o.LastYaw) && Mathf.Abs(o.LastYaw) > 5f) o.YawFlips += 1f;
+            }
+            if (Mathf.Abs(rollRate) > 12f) o.LastRoll = rollRate;
+            if (Mathf.Abs(yawRate) > 5f) o.LastYaw = yawRate;
+
+            // More than ~3 reversals in 1.5 s = rocking (> ~1 Hz). Back off fast, recover over ~40 s.
+            float min = 0.25f;
+            o.RollK = o.RollFlips > 3f ? Mathf.Max(min, o.RollK * Mathf.Exp(-dt * 1.2f)) : Mathf.Min(1f, o.RollK + dt * 0.02f);
+            o.YawK = o.YawFlips > 3f ? Mathf.Max(min, o.YawK * Mathf.Exp(-dt * 1.2f)) : Mathf.Min(1f, o.YawK + dt * 0.02f);
+
+            o.LogT -= dt;
+            if ((o.RollFlips > 3f || o.YawFlips > 3f) && o.LogT <= 0f)
+            {
+                o.LogT = 2f;
+                Plugin.Log.LogInfo($"Flight: {key} rocking ({(o.RollFlips > 3f ? "roll" : "")}{(o.RollFlips > 3f && o.YawFlips > 3f ? "+" : "")}{(o.YawFlips > 3f ? "yaw" : "")}); gains roll x{o.RollK:0.00}, yaw x{o.YawK:0.00}.");
+            }
+            return o;
+        }
+
+        public static void Apply(Aircraft ac, ControlInputs inputs)
+        {
+            var cfg = Plugin.Cfg;
+            bool heli = ac.GetControlsFilter() is HeloControlsFilter;
+            Gains g = heli ? cfg.Heli : cfg.Jet;
+
+            Transform t = ac.cockpit.transform;
+            Vector3 fwd = t.forward, up = t.up, right = t.right;
+            Vector3 aim = MouseAim.AimDir;
+            Vector3 localAim = t.InverseTransformDirection(aim);
+
+            float angleOff = Vector3.Angle(fwd, aim);
+            float pitchErr = -TargetCalc.GetAngleOnAxis(fwd, aim, right);   // + = aim above the nose
+            float yawErr = TargetCalc.GetAngleOnAxis(fwd, aim, up);         // + = aim right of the nose
+            float bankToLevel = TargetCalc.GetAngleOnAxis(up, Vector3.up, -fwd); // + = roll right to level the wings
+
+            // Rates in deg/s, signed to match the errors above.
+            Vector3 w = t.InverseTransformDirection(ac.rb.angularVelocity) * Mathf.Rad2Deg;
+            float noseUpRate = -w.x;
+            float rollRightRate = -w.z;
+            float yawRightRate = w.y;
+            Osc osc = UpdateOsc(ac, rollRightRate, yawRightRate, !ManualControl);
+
+            // On the ground: low, or any wheel carrying weight (the game's own nosewheel test). The
+            // height test alone misses tall-geared aircraft, which then got air control on the runway.
+            bool onGround = ac.radarAlt < ac.definition.spawnOffset.y + 1f || WeightOnWheels(ac);
+            float bankErr;
+            float pitchScale = 1f;
+            float yawFade = 1f;
+
+            if (heli)
+            {
+                // Hover / slow: point the nose with the tail rotor, keep the disc nearly level.
+                // Forward flight: tilt the disc into the turn (bank by heading error) and
+                // use the tail rotor to keep the nose on the flight path (coordinated), plus fine aim.
+                Vector3 fh = Vector3.ProjectOnPlane(fwd, Vector3.up), ah = Vector3.ProjectOnPlane(aim, Vector3.up);
+                float headingErr = (fh.sqrMagnitude > 1e-4f && ah.sqrMagnitude > 1e-4f) ? Vector3.SignedAngle(fh, ah, Vector3.up) : yawErr;
+                float fwdSpeed = fh.sqrMagnitude > 1e-4f ? Vector3.Dot(ac.rb.velocity, fh.normalized) : 0f;
+                float bankAuth = Mathf.InverseLerp(cfg.HeliBankStartSpeed.Value,
+                    Mathf.Max(cfg.HeliBankFullSpeed.Value, cfg.HeliBankStartSpeed.Value + 0.1f), fwdSpeed);
+
+                float hoverBank = Mathf.Clamp(yawErr * 0.5f, -15f, 15f);
+                float maxBank = cfg.HeliMaxBank.Value;
+                float cruiseBank = Mathf.Clamp(headingErr * cfg.HeliBankPerDegree.Value, -maxBank, maxBank);
+                float targetBank = Mathf.Lerp(hoverBank, cruiseBank, bankAuth);
+                bankErr = onGround ? bankToLevel : bankToLevel + targetBank;
+
+                if (!onGround && bankAuth > 0f)
+                {
+                    // Big turns: rudder chases zero sideslip instead of the aim. Small errors: rudder aims.
+                    Vector3 lvel = t.InverseTransformDirection(ac.rb.velocity);
+                    float slipErr = lvel.z > 1f ? Mathf.Atan2(lvel.x, lvel.z) * Mathf.Rad2Deg : 0f; // + = moving right of the nose
+                    float bigTurn = Mathf.InverseLerp(8f, 20f, Mathf.Abs(headingErr));
+                    yawErr = Mathf.Lerp(yawErr, slipErr, bankAuth * bigTurn);
+                }
+            }
+            else if (onGround)
+            {
+                bankErr = bankToLevel;
+            }
+            else
+            {
+                // Bank needed (degrees, + = right) to bring the aim point where we want it.
+                float bankAggressive;
+                bool shallowBelow = localAim.y < 0f && pitchErr > -g.PushAngle.Value;
+                if (shallowBelow)
+                {
+                    // Slightly below the nose: always bank TOWARD the side the aim is on, never away.
+                    // Straight below -> wings level and push; out to the side -> up to 90° of bank, then pull.
+                    float fromStraightDown = Mathf.Atan2(Mathf.Abs(localAim.x), -localAim.y) * Mathf.Rad2Deg; // 0..90
+                    bankAggressive = Mathf.Sign(localAim.x) * fromStraightDown;
+                }
+                else
+                {
+                    // Above, beside, or far below: put the aim point "over the canopy" and pull.
+                    bankAggressive = Mathf.Atan2(localAim.x, localAim.y) * Mathf.Rad2Deg;
+                }
+
+                float blend = Mathf.InverseLerp(g.LevelAngle.Value, Mathf.Max(g.AggressiveAngle.Value, g.LevelAngle.Value + 0.01f), angleOff);
+
+                // Anti roll: small sideways corrections are flown flat with the rudder; only bank once the
+                // aim point is well off to the side. Aim far below the nose (needs rolling over) is exempt.
+                float zone = g.YawZone.Value;
+                if (zone > 0f && !(localAim.y < 0f && pitchErr < -g.PushAngle.Value))
+                    blend *= Mathf.InverseLerp(zone, zone * 2f, Mathf.Abs(yawErr));
+                bankErr = Mathf.Lerp(bankToLevel, bankAggressive, blend);
+
+                // Don't pull (or push) hard until the lift vector points roughly at the aim point.
+                pitchScale = Mathf.Lerp(1f, 0.1f, Mathf.Clamp01(Mathf.Abs(bankAggressive) * blend / 90f));
+                // Rudder is for fine aiming (and the whole anti-roll zone).
+                float aggr = Mathf.Max(g.AggressiveAngle.Value, g.YawZone.Value);
+                yawFade = 1f - Mathf.InverseLerp(aggr, aggr * 2f, angleOff);
+
+                // Finishing the turn: keep rolling into it instead of flattening out and creeping the
+                // last few degrees with the (slow) rudder. Bank in proportion to how far the mark is to
+                // the side of the nose, measured against the horizon so the bank itself doesn't hide it;
+                // the bank shrinks smoothly to wings-level as the nose arrives. Rudder still helps.
+                float perDeg = cfg.FineBankPerDegree.Value;
+                if (perDeg > 0f)
+                {
+                    Vector3 lvlRight = Vector3.Cross(Vector3.up, fwd);
+                    if (lvlRight.sqrMagnitude > 1e-3f)
+                    {
+                        float latErr = Mathf.Asin(Mathf.Clamp(Vector3.Dot(aim, lvlRight.normalized), -1f, 1f)) * Mathf.Rad2Deg;
+                        float fineBank = Mathf.Clamp(latErr * perDeg * osc.RollK, -cfg.FineBankMax.Value, cfg.FineBankMax.Value);
+                        if (zone > 0f) fineBank *= Mathf.InverseLerp(zone, zone * 2f, Mathf.Abs(yawErr));
+                        float useFine = 1f - Mathf.InverseLerp(g.AggressiveAngle.Value, g.AggressiveAngle.Value * 1.5f, angleOff);
+                        bankErr = Mathf.Lerp(bankErr, bankToLevel + fineBank, useFine);
+                        pitchScale = Mathf.Lerp(pitchScale, 1f, useFine);
+                    }
+                }
+            }
+
+            // VTOL with the thrust pointing down: the wings aren't flying it, so pointing the nose at
+            // the aim just tips the lift-thrust over. Blend to hover control by how far down the
+            // nozzles / wings point (or, with no gauge, by low airspeed): hold position with small
+            // tilts, turn with the yaw (below).
+            float hover = 0f;
+            if (!heli && !onGround)
+            {
+                VtolInfo vi = Vtol(ac);
+                if (vi.Any)
+                {
+                    AircraftParameters ap = ac.GetAircraftParameters();
+                    float ts = ap != null && ap.takeoffSpeed > 1f ? ap.takeoffSpeed : 60f;
+                    float vFwd = Vector3.Dot(ac.rb.velocity, fwd);
+                    hover = ThrustDown(vi);
+                    if (hover < 0f)
+                        hover = 1f - Mathf.InverseLerp(0.5f * ts, 0.9f * ts, vFwd);
+                    else
+                        // Nozzles angled down but flying fast: the wings carry it, so fly it like a jet.
+                        hover *= 1f - Mathf.InverseLerp(0.8f * ts, 1.2f * ts, vFwd);
+                }
+            }
+            if (hover <= 0f) { hoverPitchTrim = 0f; hoverBankTrim = 0f; }
+            else
+            {
+                float nosePitch = Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg;
+                float aimElev = Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
+                Vector3 fh = Vector3.ProjectOnPlane(fwd, Vector3.up), ah = Vector3.ProjectOnPlane(aim, Vector3.up);
+                float hoverYawErr = (fh.sqrMagnitude > 1e-4f && ah.sqrMagnitude > 1e-4f) ? Vector3.SignedAngle(fh, ah, Vector3.up) : 0f;
+
+                // Position hold, like the game's auto-hover: tilt against drift so the lift-thrust
+                // cancels it. Aim below the horizon asks for forward speed, above for backward
+                // (3 deg dead zone, 0.5 m/s per deg, max 12 m/s). A slow trim learns the attitude
+                // the aircraft needs to sit still (nozzles that point slightly aft, CoM offset...).
+                Vector3 hv = ac.rb.velocity; hv.y = 0f;
+                Vector3 fhn = fh.sqrMagnitude > 1e-4f ? fh.normalized : Vector3.forward;
+                Vector3 rhn = Vector3.Cross(Vector3.up, fhn);
+                float vf = Vector3.Dot(hv, fhn), vs = Vector3.Dot(hv, rhn);
+                float wantVf = Mathf.Clamp(-Mathf.Sign(aimElev) * Mathf.Max(0f, Mathf.Abs(aimElev) - 3f) * 0.5f, -12f, 12f);
+                const float gain = 0.7f, maxNose = 6f, maxBank = 5f;
+                float dt = Mathf.Min(Time.deltaTime, 0.1f);
+                hoverPitchTrim = Mathf.Clamp(hoverPitchTrim + (vf - wantVf) * 0.3f * dt * hover, -6f, 6f);
+                hoverBankTrim = Mathf.Clamp(hoverBankTrim - vs * 0.3f * dt * hover, -4f, 4f);
+                float targetNose = Mathf.Clamp((vf - wantVf) * gain + hoverPitchTrim, -maxNose, maxNose); // + = nose up
+                float targetBank = Mathf.Clamp(-vs * gain + hoverBankTrim, -maxBank, maxBank);             // + = bank right
+                float hoverPitchErr = targetNose - nosePitch;
+
+                pitchErr = Mathf.Lerp(pitchErr, hoverPitchErr, hover);
+                bankErr = Mathf.Lerp(bankErr, bankToLevel + targetBank, hover);
+                yawErr = Mathf.Lerp(yawErr, hoverYawErr, hover);
+                pitchScale = Mathf.Lerp(pitchScale, 1f, hover);
+                yawFade = Mathf.Lerp(yawFade, 1f, hover);
+            }
+
+            // Aim-point feed-forward: how fast the mark itself is moving (you sweeping the mouse to
+            // follow a ground target). The D term damps the nose rate RELATIVE to the mark instead of
+            // to the world, so the nose keeps pace with a moving mark instead of trailing behind it.
+            {
+                float dtm = Time.deltaTime;
+                float ffNose = 0f, ffYaw = 0f;
+                if (dtm > 1e-4f && prevAim.sqrMagnitude > 0.5f && Time.frameCount - MouseAim.JumpFrame > 1)
+                {
+                    Vector3 axis = Vector3.Cross(prevAim, aim);
+                    float ang = Mathf.Asin(Mathf.Clamp(axis.magnitude, 0f, 1f)) * Mathf.Rad2Deg;
+                    if (ang / dtm < 400f && axis.sqrMagnitude > 1e-12f)  // ignore jumps (view resets)
+                    {
+                        Vector3 lw = t.InverseTransformDirection(axis.normalized) * (ang / dtm);
+                        ffNose = -lw.x; ffYaw = lw.y;
+                    }
+                }
+                float k = 1f - Mathf.Exp(-Mathf.Max(dtm, 0f) / 0.06f);
+                markNoseUp = Mathf.Lerp(markNoseUp, ffNose, k);
+                markYawRight = Mathf.Lerp(markYawRight, ffYaw, k);
+                prevAim = aim;
+            }
+            float ff = Mathf.Clamp01(cfg.AimFeedForward.Value) * (1f - hover) * (onGround ? 0f : 1f);
+
+            // High-speed pitch authority: the game's G limiter caps the pull, so the pitch rate a given
+            // input buys falls off as 1/speed (rate = g*G / v). Fixed gains then ask for only part of
+            // the stick the keys would give. Scale P and D with speed above the reference so the loop
+            // feels the same fast as slow (scaling both keeps the damping ratio).
+            float pitchK = 1f;
+            if (!heli && !onGround)
+            {
+                float vRef = Mathf.Max(cfg.PitchSpeedRef.Value, 1f);
+                float vFwdP = Mathf.Max(0f, Vector3.Dot(ac.rb.velocity, fwd));
+                pitchK = Mathf.Lerp(1f, Mathf.Clamp(vFwdP / vRef, 1f, Mathf.Max(cfg.PitchSpeedMaxGain.Value, 1f)), 1f - hover);
+            }
+            float pitchP = g.PitchP.Value * pitchK;
+            float pitchUp = (pitchP * pitchErr - g.PitchD.Value * pitchK * (noseUpRate - ff * markNoseUp)) * pitchScale;
+            float rollRight = g.RollP.Value * osc.RollK * bankErr - g.RollD.Value * rollRightRate;
+            float yawRight = (g.YawP.Value * osc.YawK * yawErr - g.YawD.Value * (yawRightRate - ff * osc.YawK * markYawRight)) * yawFade;
+
+            // Keyboard / stick: which axes the player holds this tick.
+            float kp = 0f, kr = 0f, ky = 0f, mp = 0f, mr = 0f, my = 0f;
+            bool hp = false, hr = false, hy = false;
+            if (cfg.KeyboardOverride.Value && GameManager.flightControlsEnabled)
+            {
+                if (player == null) player = ReInput.players.GetPlayer(0);
+                float dz = cfg.KeyboardDeadzone.Value;
+                kp = player.GetAxis("Pitch"); kr = player.GetAxis("Roll"); ky = player.GetAxis("Yaw");
+                hp = Mathf.Abs(kp) > dz; hr = Mathf.Abs(kr) > dz; hy = Mathf.Abs(ky) > dz;
+                mp = hp ? kp : 0f; mr = hr ? kr : 0f; my = hy ? ky : 0f;
+            }
+            ManualControl = hp || hr || hy;
+            if (ManualControl && cfg.OverrideModeSetting.Value == OverrideMode.AllAxes) hp = hr = hy = true;
+
+            if (ac != lastAc) { lastAc = ac; finePitchI = 0f; fineYawI = 0f; manualW[0] = manualW[1] = manualW[2] = 0f; }
+            if (!onGround && hover < 1f && !ManualControl)
+            {
+                // Final approach to the aim point (helicopters and planes, not VTOL hover): the plain P term
+                // goes weak near the centre, so the nose crept in. Boost the gain inside the fine-aim zone, and add
+                // a small integral there that learns the steady input needed against trim / weathervaning.
+                float zone = Mathf.Max(g.FineZone.Value, 0.5f);
+                float near = (1f - Mathf.InverseLerp(zone, zone * 2f, angleOff)) * (1f - hover);
+                float boost = 1f + (Mathf.Max(g.FineBoost.Value, 1f) - 1f) * near;
+                pitchUp += pitchP * pitchErr * (boost - 1f) * pitchScale;
+                yawRight += g.YawP.Value * osc.YawK * yawErr * (boost - 1f) * yawFade;
+
+                float dt = Mathf.Min(Time.deltaTime, 0.1f);
+                float ki = g.FineI.Value, cap = g.FineIMax.Value;
+                if (near > 0f && ki > 0f)
+                {
+                    finePitchI = Mathf.Clamp(finePitchI + pitchErr * ki * dt * near, -cap, cap);
+                    fineYawI = Mathf.Clamp(fineYawI + yawErr * ki * osc.YawK * dt * near, -cap, cap);
+                }
+                else
+                {
+                    float decay = Mathf.Exp(-dt * 2f); // leak away outside the zone instead of winding up
+                    finePitchI *= decay; fineYawI *= decay;
+                }
+                pitchUp += finePitchI;
+                yawRight += fineYawI;
+            }
+            else { finePitchI = 0f; fineYawI = 0f; }
+
+            // Stall protection: stop pulling harder near the AoA limit.
+            // Only with real forward airspeed: a hovering or sinking VTOL reads as ~90 deg AoA and
+            // this used to shove the nose down, then up again (the VTOL rocking bug).
+            Vector3 lv = t.InverseTransformDirection(ac.rb.velocity);
+            if (!heli && !onGround && hover < 0.5f && lv.z > 20f)
+            {
+                float aoa = Mathf.Atan2(-lv.y, lv.z) * Mathf.Rad2Deg;
+                float headroom = g.MaxAoA.Value - aoa;
+                if (headroom < 5f) pitchUp = Mathf.Min(pitchUp, headroom * 0.2f);
+            }
+
+            // The push limit grows with the same factor (the game's own G limiter still guards negative G).
+            pitchUp = Mathf.Clamp(pitchUp, -Mathf.Min(1f, g.MaxNegativePitch.Value * pitchK), 1f);
+            rollRight = Mathf.Clamp(rollRight, -1f, 1f);
+            yawRight = Mathf.Clamp(yawRight, -g.YawMax.Value, g.YawMax.Value);
+            if (hover > 0f)
+            {
+                // Hovering: turn with the yaw (nozzle vectoring / reaction control), no banking into
+                // the turn. Rate command, not angle: the error asks for a turn rate (capped), and the
+                // yaw input steers the actual rate toward it. Vectoring answers with a lag, and the
+                // old angle-based gain overshot further each swing.
+                float wantRate = Mathf.Clamp(yawErr * 1.2f, -cfg.HoverYawRate.Value, cfg.HoverYawRate.Value);
+                if (Mathf.Abs(yawErr) < 0.5f) wantRate = 0f;
+                float yawHover = Mathf.Clamp((wantRate - yawRightRate) * cfg.HoverYawGain.Value * osc.YawK, -0.6f, 0.6f);
+                yawRight = Mathf.Lerp(yawRight, yawHover, hover);
+            }
+
+            // Jets in forward flight: the instructor replaces everything above.
+            bool useInstr = cfg.Controller.Value == FlightControllerMode.Instructor && !heli && !onGround && hover <= 0f;
+            if (useInstr)
+            {
+                Instructor.Compute(ac, t, aim, markNoseUp, markYawRight, hp, hr, hy, osc.RollK, osc.YawK,
+                    out pitchUp, out rollRight, out yawRight);
+                finePitchI = 0f; fineYawI = 0f;
+            }
+
+            float pitch = -pitchUp * (cfg.InvertPitchOutput.Value ? -1f : 1f);
+            float roll = rollRight * (cfg.InvertRollOutput.Value ? -1f : 1f);
+            float yaw = yawRight * (cfg.InvertYawOutput.Value ? -1f : 1f);
+
+            // Keyboard / stick override: held axes are the player's (all of them in AllAxes mode). On
+            // release each axis blends back from the player's last input to mouse aim over Hand Back.
+            float dtF = Time.fixedDeltaTime, hb = Mathf.Max(cfg.HandBackTime.Value, 0.01f);
+            pitch = Blend(0, hp, mp, pitch, dtF, hb);
+            roll = Blend(1, hr, mr, roll, dtF, hb);
+            yaw = Blend(2, hy, my, yaw, dtF, hb);
+
+            inputs.pitch = Mathf.Clamp(pitch, -1f, 1f);
+            inputs.roll = Mathf.Clamp(roll, -1f, 1f);
+            inputs.yaw = Mathf.Clamp(yaw, -1f, 1f);
+
+            // Learn how this aircraft answers its controls (any controller, keyboard included).
+            Learner.Observe(Learner.KeyOf(ac), new Vector3(noseUpRate, rollRightRate, yawRightRate),
+                new Vector3(-inputs.pitch, inputs.roll, inputs.yaw), ac.speed,
+                ok: !heli && !onGround && hover <= 0f && ac.speed > 40f);
+
+            // For telemetry and the debug overlay (read only; changes nothing).
+            FlightDebug.Tick = Time.fixedTime;
+            FlightDebug.Instr = useInstr;
+            FlightDebug.Heli = heli; FlightDebug.OnGround = onGround; FlightDebug.Manual = ManualControl; FlightDebug.Hover = hover;
+            FlightDebug.AngleOff = angleOff; FlightDebug.PitchErr = pitchErr; FlightDebug.YawErr = yawErr; FlightDebug.BankErr = bankErr;
+            FlightDebug.NoseUpRate = noseUpRate; FlightDebug.RollRightRate = rollRightRate; FlightDebug.YawRightRate = yawRightRate;
+            FlightDebug.MarkNoseUp = markNoseUp; FlightDebug.MarkYawRight = markYawRight;
+            FlightDebug.PitchScale = pitchScale; FlightDebug.YawFade = yawFade; FlightDebug.PitchK = pitchK;
+            FlightDebug.OscRollK = osc.RollK; FlightDebug.OscYawK = osc.YawK;
+            FlightDebug.FinePitchI = finePitchI; FlightDebug.FineYawI = fineYawI;
+            FlightDebug.KeyPitch = kp; FlightDebug.KeyRoll = kr; FlightDebug.KeyYaw = ky;
+            FlightDebug.OutPitch = inputs.pitch; FlightDebug.OutRoll = inputs.roll; FlightDebug.OutYaw = inputs.yaw;
+        }
+    }
+}

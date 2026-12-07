@@ -1,0 +1,71 @@
+using System.Collections.Generic;
+using BepInEx;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+
+namespace NOWT.UI
+{
+    /// <summary>
+    /// NOWT-UI: the HUD (throttle, weapons, flight data, minimap, missile radar, kill feed,
+    /// status cards, sights, objective markers, target camera), the spawn screen, hiding the game's HUD parts
+    /// it replaces, and HUD message filters. The mouse-aim crosshair is NOWT-MouseFlight's.
+    /// </summary>
+    [BepInPlugin(Guid, Name, NowtCore.Version)]
+    [BepInDependency(NowtCore.Guid)]
+    [BepInDependency(UiPlusCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)] // load after UI Plus when present
+    public class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "nowt.ui";
+        public const string Name = "NOWT-UI";
+
+        internal static ManualLogSource Log;
+        internal static Settings Cfg;
+
+        internal static bool AllowedHere() => NowtCore.AllowedHere();
+
+        private void Awake()
+        {
+            Log = Logger;
+            Cfg = new Settings(Config);
+            new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
+
+            Bridge.HudVisible = () => HudRoot.Visible;
+            Bridge.HeliNoseShown = () => HudRoot.Visible && HeliHud.Active;
+            Bridge.HeliNoseReach = HeliHud.ReachToward;
+            Bridge.CantFire = () => HudRoot.Visible && RangeBar.CantFire;
+            Bridge.SpawnScreenBlocksMapDrag = () => SpawnScreen.BlocksMapDrag;
+
+            BindFixer.Register(Name, Config, Keys, null,
+                Cfg.ObjectiveMarkersKey, Cfg.MinimapZoomKey, Cfg.NewHud, Cfg.HudMinimapV2);
+
+            Hooks.OnUpdate(Name, 0, HotkeysTick);
+            Hooks.OnLateUpdate("HUD after-camera flush", 0, AfterCamera.Flush); // game HUD passes held back until the camera has moved
+            Hooks.OnLateUpdate("HUD", 100, HudRoot.LateUpdate);
+            Hooks.OnLateUpdate("Spawn screen", 110, SpawnScreen.LateUpdate);
+
+            Log.LogInfo($"{Name} {NowtCore.Version} loaded.");
+        }
+
+        private static IEnumerable<KeyCode> Keys()
+        {
+            yield return Cfg.ObjectiveMarkersKey.Value;
+            if (Cfg.NewHud.Value && Cfg.HudMinimapV2.Value) yield return Cfg.MinimapZoomKey.Value;
+        }
+
+        /// <summary>Hotkeys. Not named Update: Unity would also call that on this MonoBehaviour.</summary>
+        private static void HotkeysTick()
+        {
+            var cfg = Cfg;
+            if (Input.GetKeyDown(KeyCode.F9)) CornerDump.Run();
+            if (cfg.ObjectiveMarkersKey.Value != KeyCode.None && Input.GetKeyDown(cfg.ObjectiveMarkersKey.Value)
+                && !Cursor.visible && (GameManager.gameState == GameState.SinglePlayer || GameManager.gameState == GameState.Multiplayer))
+            {
+                cfg.ShowObjectiveMarkers.Value = !cfg.ShowObjectiveMarkers.Value;
+                string msg = cfg.ShowObjectiveMarkers.Value ? "Objective markers on" : "Objective markers off";
+                Log.LogInfo(msg);
+                SceneSingleton<GameplayUI>.i?.GameMessage(msg);
+            }
+        }
+    }
+}

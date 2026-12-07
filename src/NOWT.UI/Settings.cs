@@ -1,0 +1,69 @@
+using BepInEx.Configuration;
+using UnityEngine;
+
+namespace NOWT.UI
+{
+    /// <summary>NOWT-UI settings (BepInEx/config/nowt.ui.cfg).</summary>
+    internal class Settings
+    {
+        public ConfigEntry<bool> NewHud, HudMarkerSync, HudMissileRadar, HudMinimapV2, SpawnScreen, ShowObjectiveMarkers;
+        public ConfigEntry<bool> HudTargetCam, HudMoveMinimap, HudHideGameWeapons, HudHideGameFlight, HudHideBackdrops, HudMoveDamage, HudDamageAlwaysOn,
+            HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudHeli, HudLaserSight, HudBombSight;
+        public ConfigEntry<float> MissileRadarRange, MinimapZoom;
+        public ConfigEntry<KeyCode> MinimapZoomKey, ObjectiveMarkersKey;
+
+        public Settings(ConfigFile cfg)
+        {
+            const string h = "1. HUD";
+            ShowObjectiveMarkers = cfg.Bind(h, "Show Objective Markers", true,
+                "In-world objective, waypoint and airbase/taxi markers. The toggle key flips this in game; the minimap keeps showing objectives either way.");
+            ObjectiveMarkersKey = cfg.Bind(h, "Objective Markers Key", KeyCode.H, "Turns the in-world objective markers on and off. None = no key.");
+            HudMinimapV2 = cfg.Bind(h, "New Minimap", true,
+                "Style C minimap drawn by the mod: heading-up, map picture darkened, HUD-coloured icons (blue friendly, orange enemy; chevron aircraft, square ground, triangle radar/SAM), airbases, objectives, lock brackets, camera wedge. Off: the game's minimap moved into a frame.");
+            MinimapZoom = cfg.Bind(h, "Minimap Zoom", 4f, "Width of the new minimap in km (2, 4, 8 or 16). The zoom key cycles it.");
+            MinimapZoomKey = cfg.Bind(h, "Minimap Zoom Key", KeyCode.N, "Cycles the new minimap's zoom 2 / 4 / 8 / 16 km. None = no key.");
+            SpawnScreen = cfg.Bind(h, "Spawn Screen", true,
+                "On the spawn map (big map, no aircraft): a Style C list of your side's airbases on the left (click one to slide the map to it and select it if it has a free hangar) and the mod's kill feed in place of the game's.");
+            HudMissileRadar = cfg.Bind(h, "Missile Radar", true,
+                "Small top-down radar beside the minimap, always on with the HUD: incoming missiles (direction, distance, seeker type, time to impact) and radar pings (strobes on the rim toward each radar sweeping you).");
+            MissileRadarRange = cfg.Bind(h, "Missile Radar Range", 6f,
+                new ConfigDescription("Missile radar scale in km (outer ring). Missiles further out sit on the rim.", new AcceptableValueRange<float>(2f, 30f)));
+            HudMarkerSync = cfg.Bind(h, "Fix Marker Wobble", true,
+                "Place the game's HUD elements that sit on world points (unit markers, hit markers, gun lead / CCIP / seeker, velocity vector, objective and airbase markers, runway outline, RWR icons) after the camera moves each frame. The game places them before, so they trail the camera by a frame and wobble when you swing the view fast.");
+            NewHud = cfg.Bind(h, "New HUD", true,
+                "New HUD in chase and cockpit views: throttle bar, weapons and countermeasures, minimap frame, target camera (chase only).");
+            HudTargetCam = cfg.Bind(h, "Target Camera Panel", true,
+                "Top-right panel showing the game's target camera picture of your locked target (chase view only; the cockpit already shows it).");
+            HudMoveMinimap = cfg.Bind(h, "Move Minimap Into Frame", true, "Move and resize the game's minimap to fill the new bottom-right frame.");
+            HudHideGameWeapons = cfg.Bind(h, "Hide Game Weapon Readout", true,
+                "Hide the game's own weapon and countermeasure readouts while the new HUD shows them.");
+            HudHideBackdrops = cfg.Bind(h, "Hide Corner Backdrops", true,
+                "Hide the dark translucent panel backgrounds the game draws in the top-right and bottom-left corners.");
+            HudHideGameCursors = cfg.Bind(h, "Hide Game Cursors", true,
+                "Hide the game's centre reticle (target designator), velocity vector and waterline; NOWT-MouseFlight's crosshair replaces them. Gun/missile aiming symbols stay.");
+            HudKillFeed = cfg.Bind(h, "Hit And Kill Notifications", true,
+                "Show hits, critical hits, kills and cash rewards under the crosshair (replaces the game's kill text).");
+            HudActionLog = cfg.Bind(h, "Status Messages", true,
+                "Move the game's top-centre status messages (Stability Assist, cleared to taxi, rearmed, failures ...) to style C cards at the bottom centre.");
+            HudKillLog = cfg.Bind(h, "Kill Feed", true,
+                "Replace the game's top-left kill feed with the style C one below-right of the crosshair (still uses the game's kill feed filter settings).");
+            HudRangeBar = cfg.Bind(h, "Missile Range Bar", true,
+                "Replace the game's green missile range ladder and its big X with the style C range bar next to the crosshair, and show an orange X on the crosshair while the missile can't be fired.");
+            HudHeli = cfg.Bind(h, "Heli HUD", true,
+                "In a helicopter: a W at the nose that rolls with the heli (level bars either side), a square gun sight where the gun points (replaces the game's turret crosshairs), and an altimeter with climb rate left of the crosshair. Flight data shows speed, AoA and fuel only.");
+            HudLaserSight = cfg.Bind(h, "Laser Guided Sight", true,
+                "Laser-guided missiles (AGR ...): replace the game's big launch ring, range ring, centre cross and the big X it shows while you can't fire with a square of corner brackets over the launch arc; it turns amber when you can fire. The game's hint and MAX range text stay.");
+            HudBombSight = cfg.Bind(h, "Bomb Sight", true,
+                "Bombs: replace the game's round impact pipper with a flat white ring and cross lying on the ground where the bomb will hit (seen in perspective, tilted to the slope), time of fall beside it. The locked release indicator (line and closing brackets) stays as it is, only white.");
+            HideJoinMessages = cfg.Bind(h, "Hide Join Messages", true,
+                "Don't show \"<player> joined the game\", \"joined <faction>\" and \"Disconnected\" messages top-left. Other game messages still show.");
+            HudMoveDamage = cfg.Bind(h, "Move Damage Diagram", true, "Move the game's aircraft damage diagram to sit above the minimap.");
+            HudHideGameThreats = cfg.Bind(h, "Hide Game Missile Warnings", true,
+                "Hide the game's incoming-missile text list (\"Missile [IR] 3.8km\") while the new HUD and the missile radar show. The missile tracks on the big map stay.");
+            HudDamageAlwaysOn = cfg.Bind(h, "Damage Diagram Always Visible", true,
+                "Keep the game's aircraft damage diagram on screen while the new HUD shows. The game fades it out about 10 s after the last hit.");
+            HudHideGameFlight = cfg.Bind(h, "Hide Game Flight HUD", true,
+                "Hide the game's centre flight readouts (speed, altitude, AoA, Mach, G, fuel/throttle arcs, heading tape, pitch ladder); the new HUD shows them top-left. Warnings, target markers and cockpit screens stay.");
+        }
+    }
+}

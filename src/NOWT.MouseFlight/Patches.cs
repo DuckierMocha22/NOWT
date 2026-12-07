@@ -1,0 +1,151 @@
+using HarmonyLib;
+using NuclearOption.UI;
+
+namespace NOWT.MouseFlight
+{
+    /// <summary>
+    /// HUD in chase cam. The game hides it in CameraChaseState.EnterState -> CheckHUD() via
+    /// FlightHud.EnableCanvas(false), and only re-enables it for the cockpit after map/pause.
+    /// The HUD is a screen-space canvas positioned with mainCamera.WorldToScreenPoint, so it
+    /// already follows whichever camera is active once switched on.
+    /// </summary>
+    internal static class HudFix
+    {
+        public static void Show(Aircraft aircraft)
+        {
+            if (!Plugin.Cfg.ShowHudInChase.Value || aircraft == null) return;
+            if (DynamicMap.mapMaximized || LeaderboardMenu.IsOpen()) return;
+            SceneSingleton<FlightHud>.i?.SetAircraft(aircraft);
+            FlightHud.EnableCanvas(enable: true);
+            DynamicMap.EnableCanvas(enable: true);
+        }
+
+        public static void Restore(CameraStateManager cam)
+        {
+            if (cam != null && cam.currentState == cam.chaseState)
+            {
+                FlightHud.EnableCanvas(enable: false);
+                DynamicMap.EnableCanvas(enable: false);
+            }
+        }
+    }
+
+    [HarmonyPatch(typeof(CameraChaseState), nameof(CameraChaseState.UpdateState))]
+    internal static class ChaseUpdatePatch
+    {
+        private static bool Prefix(CameraStateManager cam) => !ChaseCamera.Update(cam);
+    }
+
+    /// <summary>
+    /// The game's view key goes cockpit -> orbit (not chase); chase is only reached with "Center"
+    /// from orbit. While mouse aim can run, send orbit view of our own aircraft straight to chase.
+    /// </summary>
+    [HarmonyPatch(typeof(CameraOrbitState), nameof(CameraOrbitState.UpdateState))]
+    internal static class OrbitUpdatePatch
+    {
+        private static bool Prefix(CameraStateManager cam)
+        {
+            if (!MouseAim.CanHijack(cam, out _)) return true;
+            cam.SwitchState(cam.chaseState);
+            return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(CameraChaseState), nameof(CameraChaseState.LeaveState))]
+    internal static class ChaseLeavePatch
+    {
+        private static void Postfix() => MouseAim.Deactivate();
+    }
+
+    [HarmonyPatch(typeof(CameraCockpitState), nameof(CameraCockpitState.UpdateState))]
+    internal static class CockpitUpdatePatch
+    {
+        private static void Prefix(CameraStateManager cam) => CockpitCamera.BeforeGame(cam);
+        private static void Postfix(CameraStateManager cam) => CockpitCamera.Update(cam);
+    }
+
+    [HarmonyPatch(typeof(CameraCockpitState), nameof(CameraCockpitState.LeaveState))]
+    internal static class CockpitLeavePatch
+    {
+        private static void Prefix(CameraStateManager cam) => CockpitCamera.Unzoom(cam);
+        private static void Postfix() => MouseAim.Deactivate();
+    }
+
+    /// <summary>
+    /// FlightHud rolls the HUD by (camera roll - aircraft roll). That cancels out in the cockpit,
+    /// but the chase camera stays level, so the HUD would spin with the plane. Hold it level instead.
+    /// </summary>
+    [HarmonyPatch(typeof(FlightHud), "Update")]
+    internal static class FlightHudLevelPatch
+    {
+        private static readonly AccessTools.FieldRef<FlightHud, UnityEngine.Transform> HudCenterRef =
+            AccessTools.FieldRefAccess<FlightHud, UnityEngine.Transform>("HUDCenter");
+
+        private static void Postfix(FlightHud __instance)
+        {
+            if (!MouseAim.IsLive || MouseAim.Mode != MouseAim.ViewMode.Chase) return;
+            UnityEngine.Transform center = HudCenterRef(__instance);
+            if (center != null) center.rotation = UnityEngine.Quaternion.identity;
+        }
+    }
+
+    [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Minimize))]
+    internal static class MapMinimizePatch
+    {
+        private static void Postfix()
+        {
+            if (MouseAim.IsLive) HudFix.Show(MouseAim.Aircraft);
+        }
+    }
+
+    [HarmonyPatch(typeof(DynamicMap), nameof(DynamicMap.Maximize))]
+    internal static class MapMaximizePatch
+    {
+        private static void Postfix()
+        {
+            if (MouseAim.IsLive) FlightHud.EnableCanvas(enable: false);
+        }
+    }
+
+    [HarmonyPatch(typeof(GameplayUI), nameof(GameplayUI.ResumeGame))]
+    internal static class ResumePatch
+    {
+        private static void Postfix()
+        {
+            if (MouseAim.IsLive) HudFix.Show(MouseAim.Aircraft);
+        }
+    }
+
+    /// <summary>
+    /// Flight input. PilotPlayerState.FixedUpdateState calls PlayerAxisControls() then
+    /// aircraft.FilterInputs(), so writing here keeps the game's fly-by-wire and G limiter.
+    /// </summary>
+    [HarmonyPatch(typeof(PilotPlayerState), "PlayerAxisControls")]
+    internal static class AxisControlsPatch
+    {
+        private static readonly AccessTools.FieldRef<PilotBaseState, ControlInputs> InputsRef =
+            AccessTools.FieldRefAccess<PilotBaseState, ControlInputs>("controlInputs");
+        private static readonly AccessTools.FieldRef<PilotBaseState, Pilot> PilotRef =
+            AccessTools.FieldRefAccess<PilotBaseState, Pilot>("pilot");
+        private static readonly AccessTools.FieldRef<PilotPlayerState, float> StrengthRef =
+            AccessTools.FieldRefAccess<PilotPlayerState, float>("pilotStrength");
+
+        private static void Postfix(PilotPlayerState __instance)
+        {
+            if (!MouseAim.IsLive) return;
+            Pilot pilot = PilotRef(__instance);
+            if (pilot == null || pilot.aircraft == null || pilot.aircraft != MouseAim.Aircraft) return;
+            if (pilot.aircraft.cockpit.IsDetached()) return;
+            if (StrengthRef(__instance) < 0.2f) return; // blacked out (G-LOC): no control, same as vanilla
+            ControlInputs inputs = InputsRef(__instance);
+            if (inputs == null) return;
+            FlightController.Apply(pilot.aircraft, inputs);
+
+            // The game's virtual-joystick marker isn't used while mouse aim flies the plane.
+            var hud = SceneSingleton<FlightHud>.i;
+            if (hud != null && hud.virtualJoystickPos != null && hud.virtualJoystickPos.gameObject.activeSelf)
+                hud.virtualJoystickPos.gameObject.SetActive(false);
+        }
+    }
+}
+

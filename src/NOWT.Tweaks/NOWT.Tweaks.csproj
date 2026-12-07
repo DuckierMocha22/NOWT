@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Settings and references are in Directory.Build.props; this module also references NOWT.Core. -->
+</Project>

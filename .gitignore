@@ -1,0 +1,35 @@
+# NOWT: only the source (src/), the solution and build files, and the README go on GitHub.
+
+# Build output
+bin/
+obj/
+*.dll
+*.pdb
+
+# Local backups and archives
+*.zip
+
+# Personal design notes / working docs
+plan.md
+overhaul.md
+
+# Dev-only telemetry analysis scripts
+tools/
+
+# Telemetry recordings and learned data, if ever copied in here
+*.csv
+*_learned.txt
+
+# IDE / editor
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.swp
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings
+.claude/
+release/

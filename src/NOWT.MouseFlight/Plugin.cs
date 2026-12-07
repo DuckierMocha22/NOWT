@@ -1,0 +1,112 @@
+using System.Collections.Generic;
+using BepInEx;
+using BepInEx.Logging;
+using HarmonyLib;
+using UnityEngine;
+
+namespace NOWT.MouseFlight
+{
+    /// <summary>
+    /// NOWT-MouseFlight: mouse aim (chase and cockpit), the flight instructor, chase and
+    /// cockpit cameras, hold-to-zoom, mouse-wheel throttle, and the mouse-aim crosshair (its only UI).
+    /// </summary>
+    [BepInPlugin(Guid, Name, NowtCore.Version)]
+    [BepInDependency(NowtCore.Guid)]
+    public class Plugin : BaseUnityPlugin
+    {
+        public const string Guid = "nowt.mouseflight";
+        public const string Name = "NOWT-MouseFlight";
+
+        internal static ManualLogSource Log;
+        internal static Settings Cfg;
+
+        internal static bool AllowedHere() => NowtCore.AllowedHere();
+
+        private void Awake()
+        {
+            Log = Logger;
+            Cfg = new Settings(Config);
+            new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
+
+            Bridge.MouseAimLive = () => MouseAim.IsLive;
+            Bridge.MouseAimAircraft = () => MouseAim.Aircraft;
+            Bridge.AimRingShown = () => MouseAim.IsLive && Cfg.ShowAimReticle.Value && !Cursor.visible;
+
+            BindFixer.Register(Name, Config, Keys, () => Cfg.WheelThrottle.Value,
+                Cfg.FreeLookKey, Cfg.AfterburnerKey, Cfg.WheelThrottle, Cfg.ZoomKey, Cfg.ZoomEnabled);
+
+            Hooks.OnUpdate(Name, 0, HotkeysTick);
+            Hooks.OnLateUpdate("Crosshair", 150, CrosshairLayer.LateUpdate); // after NOWT-UI's HUD (heli W, can't-fire state)
+            Hooks.OnGUI("Flight debug overlay", 0, Telemetry.DrawOverlay);
+            Hooks.OnGUI("Throttle readout", 10, () => { if (!Bridge.HudVisible()) WheelThrottle.Draw(); }); // the HUD has a throttle bar
+            Hooks.OnQuit(Name, 0, () => { Telemetry.Stop("stopped (game closing)"); Learner.Save(); });
+
+            Log.LogInfo($"{Name} {NowtCore.Version} loaded. Mouse aim toggle: {Cfg.ToggleKey.Value}.");
+        }
+
+        private static IEnumerable<KeyCode> Keys()
+        {
+            yield return Cfg.FreeLookKey.Value;
+            if (Cfg.WheelThrottle.Value) yield return Cfg.AfterburnerKey.Value;
+            if (Cfg.ZoomEnabled.Value) yield return Cfg.ZoomKey.Value;
+        }
+
+        /// <summary>Hotkeys. Not named Update: Unity would also call that on this MonoBehaviour.</summary>
+        private static void HotkeysTick()
+        {
+            var cfg = Cfg;
+            if (cfg.ToggleKey.Value.IsDown())
+            {
+                cfg.Enabled.Value = !cfg.Enabled.Value;
+                Log.LogInfo($"Mouse aim {(cfg.Enabled.Value ? "enabled" : "disabled")}");
+            }
+            if (cfg.ResetLearned.Value) { cfg.ResetLearned.Value = false; Learner.Reset(); }
+            if (cfg.TelemetryKey.Value != KeyCode.None && Input.GetKeyDown(cfg.TelemetryKey.Value)) Telemetry.Toggle();
+            if (cfg.DebugOverlayKey.Value != KeyCode.None && Input.GetKeyDown(cfg.DebugOverlayKey.Value))
+            {
+                Telemetry.OverlayOn = !Telemetry.OverlayOn;
+                Log.LogInfo($"Flight debug overlay {(Telemetry.OverlayOn ? "on" : "off")}");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hosts the mouse-aim crosshair on NOWT's HUD canvas. It shows whenever mouse aim is flying and no menu
+    /// or big map is up, with or without NOWT-UI (and with UI Plus running the HUD).
+    /// </summary>
+    internal static class CrosshairLayer
+    {
+        private static RectTransform layer;
+        private static CrosshairUi crosshair;
+        private static bool failed;
+
+        public static void LateUpdate()
+        {
+            if (failed) return;
+            try
+            {
+                Aircraft ac = MouseAim.Aircraft;
+                bool show = MouseAim.IsLive && ac != null && ac.cockpit != null
+                            && !DynamicMap.mapMaximized && !GameplayUI.GameIsPaused;
+                if (!show)
+                {
+                    if (layer != null && layer.gameObject.activeSelf) layer.gameObject.SetActive(false);
+                    return;
+                }
+                if (layer == null)
+                {
+                    layer = HudCanvas.Layer("NOWT.Crosshair", 50); // above NOWT-UI's HUD layer
+                    crosshair = new CrosshairUi(layer);
+                }
+                if (!layer.gameObject.activeSelf) layer.gameObject.SetActive(true);
+                crosshair.Update(ac);
+            }
+            catch (System.Exception e)
+            {
+                failed = true;
+                Plugin.Log.LogError($"Crosshair error, turning it off for this session: {e}");
+                try { if (layer != null) layer.gameObject.SetActive(false); } catch { /* ignore */ }
+            }
+        }
+    }
+}

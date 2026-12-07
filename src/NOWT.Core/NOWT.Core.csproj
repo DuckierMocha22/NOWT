@@ -1,0 +1,8 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Shared pieces every module needs: update loop, settings migration, bind fixer, HUD canvas and style kit. -->
+  <ItemGroup>
+    <InternalsVisibleTo Include="NOWT.UI" />
+    <InternalsVisibleTo Include="NOWT.MouseFlight" />
+    <InternalsVisibleTo Include="NOWT.Tweaks" />
+  </ItemGroup>
+</Project>
