@@ -6,7 +6,7 @@ namespace NOWT.UI
     /// <summary>NOWT-UI settings (BepInEx/config/nowt.ui.cfg).</summary>
     internal class Settings
     {
-        public ConfigEntry<bool> NewHud, HudMarkerSync, HudMissileRadar, HudMinimapV2, SpawnScreen, ShowObjectiveMarkers;
+        public ConfigEntry<bool> NewHud, HudMarkerSync, HudMissileRadar, HudMinimapV2, SpawnScreen, HangarScreen, ShowObjectiveMarkers;
         public ConfigEntry<bool> HudTargetCam, HudMoveMinimap, HudHideGameWeapons, HudHideGameFlight, HudHideBackdrops, HudMoveDamage, HudDamageAlwaysOn,
             HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudHeli, HudLaserSight, HudBombSight;
         public ConfigEntry<float> MissileRadarRange, MinimapZoom;
@@ -24,6 +24,8 @@ namespace NOWT.UI
             MinimapZoomKey = cfg.Bind(h, "Minimap Zoom Key", KeyCode.N, "Cycles the new minimap's zoom 2 / 4 / 8 / 16 km. None = no key.");
             SpawnScreen = cfg.Bind(h, "Spawn Screen", true,
                 "On the spawn map (big map, no aircraft): a Style C list of your side's airbases on the left (click one to slide the map to it and select it if it has a free hangar) and the mod's kill feed in place of the game's.");
+            HangarScreen = cfg.Bind(h, "Hangar Screen", true,
+                "Style C aircraft selection / loadout screen (hangar). Replaces the game's panels; every button still uses the game's own buy, sell, requisition, loadout and fly logic.");
             HudMissileRadar = cfg.Bind(h, "Missile Radar", true,
                 "Small top-down radar beside the minimap, always on with the HUD: incoming missiles (direction, distance, seeker type, time to impact) and radar pings (strobes on the rim toward each radar sweeping you).");
             MissileRadarRange = cfg.Bind(h, "Missile Radar Range", 6f,

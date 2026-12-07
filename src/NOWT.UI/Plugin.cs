@@ -43,6 +43,7 @@ namespace NOWT.UI
             Hooks.OnLateUpdate("HUD after-camera flush", 0, AfterCamera.Flush); // game HUD passes held back until the camera has moved
             Hooks.OnLateUpdate("HUD", 100, HudRoot.LateUpdate);
             Hooks.OnLateUpdate("Spawn screen", 110, SpawnScreen.LateUpdate);
+            Hooks.OnLateUpdate("Hangar screen", 115, HangarScreen.LateUpdate);
 
             Log.LogInfo($"{Name} {NowtCore.Version} loaded.");
         }
