@@ -84,7 +84,8 @@ namespace NOWT.MouseFlight
         public ConfigEntry<float> Response, FlatAimAngle, WingsLevelAngle, RollPullAngle, FlatAimBankPerDegree, FlatAimBankMax;
         public ConfigEntry<float> NominalRollRate, SmallTurnRollRate, PushAngle, MaxPush, RudderMax, SoftAoALimit, SoftGLimit, HandBackTime;
         public ConfigEntry<float> PitchAngleGain, RollAngleGain, YawAngleGain, PitchResponseTime, RollResponseTime, YawResponseTime;
-        public ConfigEntry<float> RateI, RollFlipHysteresis, FbwPitchLag, SideslipGain, StallMargin, AoAHoldGain;
+        public ConfigEntry<float> RateI, RollFlipHysteresis, FbwPitchLag, SideslipGain, StallMargin, AoAHoldGain, RollBeforePull, LevelTurnMargin, TurnBankMin;
+        public ConfigEntry<bool> LevelSideTurns;
         public ConfigEntry<bool> LearnFlight, ResetLearned, AllowOverTheTop;
         public ConfigEntry<float> CamRelevelSpeed;
 
@@ -218,6 +219,17 @@ namespace NOWT.MouseFlight
             RateI = cfg.Bind(a, "Rate I", 1f, "Instructor: strength of the integral that removes leftover rate error (trim). 0 = off.");
             RollFlipHysteresis = cfg.Bind(a, "Roll Flip Hysteresis", 15f,
                 "Instructor: with the mark nearly straight under the belly, keep rolling the same way unless it moves this many degrees to the other side.");
+            RollBeforePull = cfg.Bind(a, "Roll Before Pull", 1f,
+                "Instructor: in roll-and-pull turns, how much the pull waits for the roll. 1 = the nose arrives no sooner than the wings are rolled onto the mark " +
+                "(stops the nose swinging up when the roll lags). Higher = wait longer, 0 = off (pull as soon as the bank is roughly right).");
+            LevelSideTurns = cfg.Bind(ff, "Level Side Turns", true,
+                "Moving the mouse sideways (level, or barely up) turns the plane by rolling or yawing, never by lifting the nose above the mark's height. " +
+                "Stops the nose tilting up mid-turn while the wings are still rolling. Off = the plane may pull before the bank is in.");
+            LevelTurnMargin = cfg.Bind(a, "Level Turn Margin", 3f,
+                "Instructor, Level Side Turns: how fast (deg/s) the nose may still rise above the mark's height in a sideways turn. Higher = looser, lets turns bite sooner.");
+            TurnBankMin = cfg.Bind(a, "Mid Turn Bank", 30f,
+                "Instructor: banked steeper than this (fully from twice this), small corrections near the nose roll the lift vector onto the mark " +
+                "instead of easing back to the flat-aim bank, so nudging the mouse down mid-turn rolls further and pulls down. Higher = only in steeper turns.");
             FbwPitchLag = cfg.Bind(a, "FBW Pitch Lag", 0.15f, "Instructor: how long (s) the game's fly-by-wire takes to reach a new pitch rate (measured 0.1-0.18).");
             AoAHoldGain = cfg.Bind(a, "AoA Hold Gain", 2f, "Instructor: at the AoA limit, pitch rate (deg/s) per degree of AoA away from the limit. Lower if the nose bobs at the limit.");
             SideslipGain = cfg.Bind(a, "Sideslip Gain", 1f, "Instructor: in roll-and-pull turns, yaw rate (deg/s) per degree of sideslip, to keep the turn coordinated.");

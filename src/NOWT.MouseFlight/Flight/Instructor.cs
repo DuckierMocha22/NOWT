@@ -25,18 +25,21 @@ namespace NOWT.MouseFlight
         public static bool PitchFromFbw, RollLearned, YawLearned;
         public static float PathRate; // nose-up rate of the flight path (= pitch rate - AoA rate), deg/s
         public static float TauP, TauR; // response times the rate loops actually ask for (s), after the lag floor
+        public static float ClimbCap = float.PositiveInfinity; // level-turn guard: most nose-up rate allowed this tick (deg/s)
 
         private const float MaxPitchLag = 0.6f, MaxRollLag = 1.2f;
 
         private static float prevAoa, aoaRate;
         private static bool havePrevAoa;
+        private static float prevMarkEl, markElRate;
+        private static bool havePrevMarkEl;
 
         private static Aircraft lastAc;
         private static float lastTick = -1f;
         private static float iPitch, iRoll, iYaw;
         private static int rollDir = 1;
 
-        public static void Reset() { iPitch = iRoll = iYaw = 0f; havePrevAoa = false; aoaRate = 0f; }
+        public static void Reset() { iPitch = iRoll = iYaw = 0f; havePrevAoa = false; aoaRate = 0f; havePrevMarkEl = false; markElRate = 0f; }
 
         private static readonly Dictionary<string, float> stallCache = new Dictionary<string, float>();
 
@@ -157,7 +160,12 @@ namespace NOWT.MouseFlight
             float kP = cfg.PitchAngleGain.Value * resp * slowP, kR = cfg.RollAngleGain.Value * resp * slowR, kY = cfg.YawAngleGain.Value * resp;
 
             // Roll rate allowed for this size of correction (allowed roll rate coefficient): gentle when small.
+            // Mid-turn weight (see the flat aim's lift-vector roll below): small corrections there may roll at the
+            // nominal rate, not the calm small-turn rate.
+            float turnW = Mathf.InverseLerp(cfg.TurnBankMin.Value, cfg.TurnBankMin.Value * 2f, Mathf.Abs(bankToLevel))
+                * Mathf.InverseLerp(1f, 4f, theta);
             float rollCoeff = Mathf.Lerp(cfg.SmallTurnRollRate.Value, 1.5f, Mathf.InverseLerp(9.8f, 23.6f, theta));
+            rollCoeff = Mathf.Max(rollCoeff, turnW);
             float capR = Mathf.Min(cfg.NominalRollRate.Value * rollCoeff, capRollHard);
 
             float ff = Mathf.Clamp01(cfg.AimFeedForward.Value);
@@ -190,6 +198,17 @@ namespace NOWT.MouseFlight
                     bankErrFlat += Mathf.Clamp(latErr * cfg.FlatAimBankPerDegree.Value, -maxB, maxB);
                 }
             }
+            // Mid-turn (already banked steeply) the mark near the nose is steered by the lift vector, as in
+            // roll-and-pull: roll until the mark sits over the canopy (or under the belly, whichever is nearer).
+            // Otherwise a nudge down mid-turn rolls the plane back toward the gentle flat-aim bank and pushes,
+            // when it should roll further and pull down. Faded out right at the mark, where its direction from
+            // the nose is noise.
+            if (turnW > 0f)
+            {
+                float liftRoll = Mathf.Atan2(a.x, a.y) * Mathf.Rad2Deg;
+                if (Mathf.Abs(liftRoll) > 90f) liftRoll -= Mathf.Sign(liftRoll) * 180f;
+                bankErrFlat = Mathf.Lerp(bankErrFlat, liftRoll, turnW);
+            }
             float dRdir = Shape(bankErrFlat, alphaR, kR, capR);
 
             // --- Roll and pull ---
@@ -215,13 +234,52 @@ namespace NOWT.MouseFlight
             float dRrp = Shape(rollErr, alphaR, kR, capR);
             float gate = ovRoll ? 1f : Mathf.Lerp(1f, 0.1f, Mathf.Clamp01((Mathf.Abs(rollErr) - 15f) / 75f));
             float pullErr = shallowBelow ? pitchErr : theta;
-            float dPrp = gate * Shape(pullErr, alphaP, kP, capP) + ff * markNoseUp;
+            float pullRate = gate * Shape(pullErr, alphaP, kP, capP);
+            // Don't out-pull the roll: pulling while the lift vector is still off the mark swings the nose past
+            // it (in a turn, up above the horizon), and the roll then has to chase a mark that keeps moving away.
+            // Slow the pull so it would close no sooner than the roll puts the mark over the canopy. The roll
+            // time is the bank still to go at the roll rate asked for, plus the roll loop's lag to get going.
+            float rollLeft = Mathf.Max(Mathf.Abs(rollErr) - 5f, 0f);
+            float sync = Mathf.Max(cfg.RollBeforePull.Value, 0f);
+            if (!ovRoll && rollLeft > 0f && sync > 0f)
+            {
+                float tRoll = rollLeft / Mathf.Max(Mathf.Abs(dRrp), 1f)
+                    + TauR / Mathf.Max(oscRollK, 0.1f) * Mathf.Clamp01(rollLeft / 10f);
+                float syncCap = Mathf.Abs(pullErr) / (tRoll * sync);
+                pullRate = Mathf.Clamp(pullRate, -syncCap, syncCap);
+            }
+            float dPrp = pullRate + ff * markNoseUp;
             float dYrp = Mathf.Clamp(cfg.SideslipGain.Value * aos, -capY, capY); // coordinate: zero sideslip
 
             // --- Blend ---
             float dP = Mathf.Lerp(dPrp, dPdir, WDirect);
             float dR = Mathf.Lerp(dRrp, dRdir, WDirect);
             float dY = Mathf.Lerp(dYrp, dYdir, WDirect);
+
+            // --- Level side turns ---
+            // A mark moved sideways (level, or barely up) asks for a turn, not a climb. The pull only turns
+            // the plane once the wings are rolled toward the mark; pulled any earlier it lifts the nose above
+            // the horizon (the "random up tilt"). So the nose may rise toward the horizon no faster than the
+            // mark's height above it asks for: the excess pull is held back until roll (or yaw, in the flat
+            // zone) has done the turning. Nose elevation rate from body rates: pitch rate x cos(bank) - yaw rate
+            // x sin(bank); the actual yaw rate counts, so a steady banked turn (which yaws on its own) reads level.
+            ClimbCap = float.PositiveInfinity;
+            float markEl = Mathf.Asin(Mathf.Clamp(aim.y, -1f, 1f)) * Mathf.Rad2Deg;
+            if (havePrevMarkEl) markElRate = Mathf.Lerp(markElRate, (markEl - prevMarkEl) / dt, 1f - Mathf.Exp(-dt / 0.1f));
+            prevMarkEl = markEl; havePrevMarkEl = true;
+            if (cfg.LevelSideTurns.Value && !ovPitch && lv.z > 20f)
+            {
+                float bank = -bankToLevel * Mathf.Deg2Rad; // + = banked right
+                float cosB = Mathf.Cos(bank), sinB = Mathf.Sin(bank);
+                if (cosB > 0.15f)
+                {
+                    float noseEl = Mathf.Asin(Mathf.Clamp(fwd.y, -1f, 1f)) * Mathf.Rad2Deg;
+                    float elErr = markEl - noseEl; // + = mark above the nose, measured against the horizon
+                    float allowEl = kP * Mathf.Max(elErr, 0f) + ff * Mathf.Max(markElRate, 0f) + cfg.LevelTurnMargin.Value;
+                    ClimbCap = (allowEl + wY * sinB) / cosB;
+                    if (dP > ClimbCap) dP = Mathf.Max(ClimbCap, Mathf.Min(dP, 0f));
+                }
+            }
 
             // --- Envelope ---
             // Limits hold the AoA / G at the limit instead of cutting the pull to zero: in a turn the nose
