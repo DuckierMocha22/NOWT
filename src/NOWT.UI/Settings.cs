@@ -6,7 +6,7 @@ namespace NOWT.UI
     /// <summary>NOWT-UI settings (BepInEx/config/nowt.ui.cfg).</summary>
     internal class Settings
     {
-        public ConfigEntry<bool> NewHud, HudMarkerSync, HudMissileRadar, HudMinimapV2, SpawnScreen, HangarScreen, ShowObjectiveMarkers;
+        public ConfigEntry<bool> NewHud, HudFunds, HudMarkerSync, HudMissileRadar, HudMinimapV2, SpawnScreen, HangarScreen, ShowObjectiveMarkers;
         public ConfigEntry<bool> HudTargetCam, HudMoveMinimap, HudHideGameWeapons, HudHideGameFlight, HudHideBackdrops, HudMoveDamage, HudDamageAlwaysOn,
             HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudGameMessages, HudHeli, HudLaserSight, HudBombSight;
         public ConfigEntry<float> MissileRadarRange, MinimapZoom;
@@ -34,6 +34,8 @@ namespace NOWT.UI
                 "Place the game's HUD elements that sit on world points (unit markers, hit markers, gun lead / CCIP / seeker, velocity vector, objective and airbase markers, runway outline, RWR icons) after the camera moves each frame. The game places them before, so they trail the camera by a frame and wobble when you swing the view fast.");
             NewHud = cfg.Bind(h, "New HUD", true,
                 "New HUD in chase and cockpit views: throttle bar, weapons and countermeasures, minimap frame, target camera (chase only).");
+            HudFunds = cfg.Bind(h, "Show Funds", true,
+                "Top-left card beside speed and altitude with your money, and for a few seconds the last change (green in, orange out).");
             HudTargetCam = cfg.Bind(h, "Target Camera Panel", true,
                 "Top-right panel showing the game's target camera picture of your locked target (chase view only; the cockpit already shows it).");
             HudMoveMinimap = cfg.Bind(h, "Move Minimap Into Frame", true, "Move and resize the game's minimap to fill the new bottom-right frame.");

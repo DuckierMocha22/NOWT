@@ -34,7 +34,7 @@ namespace NOWT.UI
 
         private const float TileS = 68f, TileGap = 6f, ColX = 24f, ColW = 380f, RightX = 1516f;
         private const float SlotsX = 24f, SlotsY = 976f, SlotsW = 1468f, SlotH = 80f, SlotGap = 9f;
-        private const float ListW = 340f, OptH = 30f, ListHeadH = 26f, QtyW = 56f, StatusW = 88f;
+        private const float ListW = 428f, OptH = 30f, ListHeadH = 26f, QtyW = 56f, StatusW = 88f, PriceW = 88f, NameX = PriceW + 14f;
         private const int MaxOptRows = 16;
 
         private static GameObject root;
@@ -80,7 +80,7 @@ namespace NOWT.UI
         // option list (the open hardpoint)
         private static RectTransform listRoot, listRows;
         private static Image listBlocker;
-        private static TextMeshProUGUI listHeadName, listHeadQty;
+        private static TextMeshProUGUI listHeadName, listHeadQty, listHeadPrice;
         private static readonly List<OptRow> optRows = new List<OptRow>();
         private static int openSlot = -1, listScroll;
         private static readonly List<string> optNames = new List<string>();
@@ -118,7 +118,7 @@ namespace NOWT.UI
         {
             public RectTransform rt;
             public Image bg, bar, chip;
-            public TextMeshProUGUI name, qty;
+            public TextMeshProUGUI name, qty, price;
             public Hit hit;
             public int option;
         }
@@ -564,6 +564,14 @@ namespace NOWT.UI
 
             Ui.SetText(listHeadName, weapons ? "<cspace=0.08em>WEAPON</cspace>" : "<cspace=0.08em>LIVERY</cspace>");
             Ui.SetText(listHeadQty, weapons ? "<cspace=0.08em>QTY</cspace>" : "");
+            Ui.SetText(listHeadPrice, weapons ? "<cspace=0.08em>PRICE</cspace>" : "");
+            IList mounts = weapons && slots[openSlot].sel != null ? F<IList>(slots[openSlot].sel, "dropdownOptions") : null;
+            int hardpoints = 1;
+            if (weapons && slots[openSlot].sel != null)
+            {
+                var set = F<HardpointSet>(slots[openSlot].sel, "hardpointSet");
+                if (set != null && set.hardpoints != null) hardpoints = Mathf.Max(set.hardpoints.Count, 1);
+            }
             float h = ListHeadH + 8f + shown * OptH;
             Slot s = slots[openSlot];
             float cx = SlotsX + s.rt.anchoredPosition.x + s.rt.sizeDelta.x / 2f;
@@ -582,6 +590,8 @@ namespace NOWT.UI
                 bool fitted = o == dd.value;
                 Ui.SetText(row.name, name);
                 Ui.SetText(row.qty, qty);
+                Ui.SetText(row.price, weapons ? Price(mounts, o, hardpoints) : "");
+                row.price.color = fitted ? Ui.Amber : Ui.CText;
                 row.name.color = name == "Empty" ? Dim : Ui.CText;
                 row.qty.color = fitted ? Ui.Amber : Ui.CDim;
                 row.chip.gameObject.SetActive(fitted);
@@ -590,6 +600,20 @@ namespace NOWT.UI
             }
             for (int r = shown; r < optRows.Count; r++)
                 if (optRows[r].rt.gameObject.activeSelf) optRows[r].rt.gameObject.SetActive(false);
+        }
+
+        /// <summary>
+        /// What an option adds to the loadout, as the game charges it (WeaponChecker): the mount and its full
+        /// ammo, on every hardpoint of the set. "" for Empty or when the game's option list can't be read.
+        /// </summary>
+        private static string Price(IList mounts, int option, int hardpoints)
+        {
+            if (mounts == null || option < 0 || option >= mounts.Count) return "";
+            object tuple = mounts[option];
+            var mount = tuple?.GetType().GetField("Item2")?.GetValue(tuple) as WeaponMount;
+            if (mount == null) return "";
+            float each = mount.emptyCost + (mount.info != null ? mount.info.costPerRound * mount.ammo : 0f);
+            return UnitConverter.ValueReading(each * hardpoints);
         }
 
         private static void PickOption(int option)
@@ -978,6 +1002,12 @@ namespace NOWT.UI
             qtyCol.rectTransform.pivot = new Vector2(1, 0.5f);
             qtyCol.rectTransform.offsetMin = new Vector2(-QtyW, 2);
             qtyCol.rectTransform.offsetMax = new Vector2(-2, -2);
+            Image priceSep = Ui.Image(listRoot, "PriceSep", Line);
+            priceSep.rectTransform.anchorMin = new Vector2(0, 0);
+            priceSep.rectTransform.anchorMax = new Vector2(0, 1);
+            priceSep.rectTransform.pivot = new Vector2(0, 0.5f);
+            priceSep.rectTransform.offsetMin = new Vector2(PriceW, 2);
+            priceSep.rectTransform.offsetMax = new Vector2(PriceW + 1, -2);
             foreach (float x in new[] { QtyW, QtyW + StatusW })
             {
                 Image sep = Ui.Image(listRoot, "Sep", Line);
@@ -991,7 +1021,8 @@ namespace NOWT.UI
             RectTransform head = TL(listRoot, "Head", 0, 0, ListW, ListHeadH);
             Image rule = Ui.Image(head, "Rule", Line);
             Ui.Place(rule.rectTransform, Vector2.zero, Vector2.zero, Vector2.zero, new Vector2(ListW, 1));
-            listHeadName = Text(head, "Name", 10, Ui.CDim, TextAlignmentOptions.MidlineLeft, 16, 0, 160, ListHeadH);
+            listHeadPrice = Text(head, "Price", 10, Ui.CDim, TextAlignmentOptions.MidlineRight, 0, 0, PriceW - 12, ListHeadH);
+            listHeadName = Text(head, "Name", 10, Ui.CDim, TextAlignmentOptions.MidlineLeft, NameX, 0, 160, ListHeadH);
             listHeadQty = Text(head, "Qty", 10, Ui.CDim, TextAlignmentOptions.MidlineRight, ListW - QtyW, 0, QtyW - 12, ListHeadH);
             listRows = TL(listRoot, "Rows", 0, ListHeadH + 4, ListW, 10);
             Ui.Border(listRoot, Ui.Amber, 2f); // amber outline round the whole list, header included (drawn last, on top)
@@ -1009,7 +1040,8 @@ namespace NOWT.UI
             row.hit.enter = () => HoverOption(row.option);
             row.hit.exit = () => ShowMountInfo(null);
             row.bar = Box(row.rt, "Bar", 0, 0, 4, OptH, Color.clear);
-            row.name = Text(row.rt, "Name", 18, Ui.CText, TextAlignmentOptions.MidlineLeft, 16, 0, ListW - 16 - QtyW - StatusW - 8, OptH);
+            row.price = Text(row.rt, "Price", 13, Ui.CText, TextAlignmentOptions.MidlineRight, 0, 0, PriceW - 12, OptH);
+            row.name = Text(row.rt, "Name", 18, Ui.CText, TextAlignmentOptions.MidlineLeft, NameX, 0, ListW - NameX - QtyW - StatusW - 8, OptH);
             row.chip = Box(row.rt, "Equipped", ListW - QtyW - StatusW + (StatusW - 64) / 2f, 7, 64, 16, Ui.Amber);
             var chipText = Text(row.chip.rectTransform, "T", 10, Ui.CInk, TextAlignmentOptions.Center, 0, 0, 0, 0);
             Ui.Fill(chipText.rectTransform);
