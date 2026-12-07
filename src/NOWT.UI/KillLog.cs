@@ -53,7 +53,7 @@ namespace NOWT.UI
             root = Ui.Place(Ui.Rect("KillLog", parent), tl, tl, topLeft, new Vector2(520, 200));
         }
 
-        internal static bool Replacing => Plugin.Cfg.HudKillLog.Value && (HudRoot.Visible || SpawnScreen.Visible);
+        internal static bool Replacing => Plugin.Cfg.HudKillLog.Value && Feeds.Active; // for the whole mission (see Feeds)
 
         // ---------- input ----------
 
@@ -97,7 +97,7 @@ namespace NOWT.UI
         private static FactionHQ friendlyHq;
 
         /// <summary>The colour the game gives your own faction (RRGGBBAA), or null with no faction.</summary>
-        private static string FriendlyHex()
+        internal static string FriendlyHex()
         {
             if (!GameManager.GetLocalHQ(out FactionHQ hq) || hq == null) return null;
             if (hq != friendlyHq)

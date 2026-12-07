@@ -1,0 +1,98 @@
+using System.Collections;
+using System.Reflection;
+using HarmonyLib;
+using UnityEngine;
+
+namespace NOWT.UI
+{
+    /// <summary>
+    /// The kill feed and game messages, on a layer of their own so they replace the game's top-left
+    /// message box for the whole mission, not only while the flight HUD shows: just after spawning,
+    /// while ejected, spectating or switching views, the game's box would otherwise pick the lines up
+    /// and keep them for 8+ seconds.
+    ///  - Active: lines are redirected here (in a mission the mod runs in, new HUD on, UI Plus not running it).
+    ///  - Visible: drawn; not while paused, on the big map or on the spawn screen (that has its own kill
+    ///    feed). Lines that arrive meanwhile wait and show once it is visible again, if still fresh.
+    /// Anything that still lands in the game's kill feed (sent before this turned on, or by a path the
+    /// redirect doesn't see) is moved here and cleared from the game's box. Chat stays in the game's box.
+    /// </summary>
+    internal static class Feeds
+    {
+        public static bool Active { get; private set; }
+        public static bool Visible { get; private set; }
+
+        /// <summary>Top of the game message stack (reference px above the screen bottom); 0 while nothing shows.</summary>
+        public static float MessagesTop => Visible && messages != null ? messages.Top : 0f;
+
+        private static GameObject root;
+        private static KillLog killLog;
+        private static GameMessages messages;
+        private static bool failed;
+
+        public static void LateUpdate()
+        {
+            if (failed) return;
+            try
+            {
+                Active = Plugin.Cfg.NewHud.Value && !UiPlusCompat.OwnsHud && Plugin.AllowedHere();
+                bool show = Active && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized && !SpawnScreen.Visible && !HangarScreen.Visible;
+                if (Active && Plugin.Cfg.HudKillLog.Value) GameBox.MoveKillFeed();
+
+                if (!show)
+                {
+                    if (Visible) { Visible = false; root.SetActive(false); }
+                    return;
+                }
+                if (root == null)
+                {
+                    root = HudCanvas.Layer("NOWT.Feeds", 1).gameObject; // over the flight HUD, under the crosshair
+                    killLog = new KillLog(root.transform);
+                    messages = new GameMessages(root.transform);
+                }
+                if (!root.activeSelf) root.SetActive(true);
+                Visible = true;
+                killLog.Update();
+                messages.Update();
+            }
+            catch (System.Exception e)
+            {
+                failed = true;
+                Active = Visible = false;
+                Plugin.Log.LogError($"Kill feed / game messages error, giving them back to the game for this session: {e}");
+                try { if (root != null) root.SetActive(false); } catch { /* ignore */ }
+            }
+        }
+
+        /// <summary>The game's MessageUI box: its kill feed queue, read and emptied by reflection.</summary>
+        private static class GameBox
+        {
+            private static readonly FieldInfo KillFeedField = AccessTools.Field(typeof(MessageUI), "killFeed");
+            private static readonly FieldInfo QueueField = AccessTools.Field(typeof(MessageFeed), "_queue");
+            private static FieldInfo lineField;
+            private static bool broken;
+
+            public static void MoveKillFeed()
+            {
+                if (broken) return;
+                MessageUI ui = SceneSingleton<MessageUI>.i;
+                if (ui == null) return;
+                try
+                {
+                    if (!(KillFeedField?.GetValue(ui) is MessageFeed feed) || feed.NoText) return;
+                    if (QueueField?.GetValue(feed) is IEnumerable queue)
+                        foreach (object m in queue)
+                        {
+                            if (lineField == null) lineField = AccessTools.Field(m.GetType(), "Line");
+                            if (lineField?.GetValue(m) is string line) KillLog.Add(line, false, false);
+                        }
+                    feed.Clear();
+                }
+                catch (System.Exception e)
+                {
+                    broken = true;
+                    Plugin.Log.LogWarning($"HUD: can't move lines out of the game's kill feed ({e.Message}); some may still show top-left.");
+                }
+            }
+        }
+    }
+}

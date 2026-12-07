@@ -8,7 +8,7 @@ namespace NOWT.UI
     {
         public ConfigEntry<bool> NewHud, HudMarkerSync, HudMissileRadar, HudMinimapV2, SpawnScreen, HangarScreen, ShowObjectiveMarkers;
         public ConfigEntry<bool> HudTargetCam, HudMoveMinimap, HudHideGameWeapons, HudHideGameFlight, HudHideBackdrops, HudMoveDamage, HudDamageAlwaysOn,
-            HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudHeli, HudLaserSight, HudBombSight;
+            HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudGameMessages, HudHeli, HudLaserSight, HudBombSight;
         public ConfigEntry<float> MissileRadarRange, MinimapZoom;
         public ConfigEntry<KeyCode> MinimapZoomKey, ObjectiveMarkersKey;
 
@@ -47,6 +47,8 @@ namespace NOWT.UI
                 "Show hits, critical hits, kills and cash rewards under the crosshair (replaces the game's kill text).");
             HudActionLog = cfg.Bind(h, "Status Messages", true,
                 "Move the game's top-centre status messages (Stability Assist, cleared to taxi, rearmed, failures ...) to style C cards at the bottom centre.");
+            HudGameMessages = cfg.Bind(h, "Game Messages", true,
+                "Move the game's top-left message box (airbase captures, nuclear launch warnings, donations, mission messages) to style C cards stacked above the minimap. Chat stays in the game's box.");
             HudKillLog = cfg.Bind(h, "Kill Feed", true,
                 "Replace the game's top-left kill feed with the style C one below-right of the crosshair (still uses the game's kill feed filter settings).");
             HudRangeBar = cfg.Bind(h, "Missile Range Bar", true,

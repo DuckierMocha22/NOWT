@@ -22,7 +22,6 @@ namespace NOWT.UI
         private static StatusDisplayMover damage;
         private static KillFeed killFeed;
         private static RangeBar rangeBar;
-        private static KillLog killLog;
         private static ActionLog actionLog;
         private static CapacitorCard capacitor;
         private static GearCard gear;
@@ -78,9 +77,9 @@ namespace NOWT.UI
                     minimap.Update(ac);
                 }
                 missileRadar.Update(ac);
+                damage.Lift = Feeds.MessagesTop; // the diagram sits above the game message stack while it shows
                 damage.Update(ac);
                 killFeed.Update();
-                killLog.Update();
                 actionLog.Update();
                 targetCam.Update(ac, thirdPerson: !firstPerson);
                 GameHudHider.Hide();
@@ -161,7 +160,6 @@ namespace NOWT.UI
             damage = new StatusDisplayMover(t);
             rangeBar = new RangeBar(t);
             killFeed = new KillFeed(t);
-            killLog = new KillLog(t);
             actionLog = new ActionLog(t);
             targetCam = new TargetCamPanel(t);
             Plugin.Log.LogInfo($"HUD built (font: {(Ui.Font != null ? Ui.Font.name : "none")}).");

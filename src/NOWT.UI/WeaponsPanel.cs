@@ -139,6 +139,7 @@ namespace NOWT.UI
             t.icon.preserveAspect = true;
             Ui.Place(t.icon.rectTransform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), new Vector2(0, -4), new Vector2(30, 26));
             t.count = Ui.Label(t.rt, "Count", 22, Ui.CText, TextAlignmentOptions.Center, bold: true);
+            t.count.overflowMode = TextOverflowModes.Overflow; // 22px text is taller than its 24px box: Ellipsis hid it all
             Ui.Place(t.count.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, -7), new Vector2(TileW, 24));
             t.name = Ui.Label(t.rt, "Name", 11, Ui.CDim, TextAlignmentOptions.Bottom, bold: true);
             Ui.Fill(t.name.rectTransform, 2, 0, 2, 5);
