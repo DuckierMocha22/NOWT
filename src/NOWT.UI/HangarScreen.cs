@@ -411,7 +411,7 @@ namespace NOWT.UI
                 if (t.def != def)
                 {
                     t.def = def;
-                    t.icon.sprite = def.mapIcon;
+                    t.icon.sprite = Ui.LineIcon(def.mapIcon, onlyOnBlack: true); // a few map icons sit on black
                     t.name.text = def.code;
                 }
                 bool sel = def == selected;

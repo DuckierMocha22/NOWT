@@ -308,8 +308,10 @@ namespace NOWT
         /// white line drawings on black, so brightness becomes alpha. Built once per sprite (copied through
         /// a RenderTexture, as the game's textures aren't readable) with mipmaps, so the thin lines stay
         /// smooth when drawn small. Falls back to the original sprite if the copy fails.
+        /// onlyOnBlack: leave icons that already have a transparent ground as they are (aircraft map icons:
+        /// most are white on clear, a few on black); an icon counts as on black if its corners are opaque.
         /// </summary>
-        public static Sprite LineIcon(Sprite src)
+        public static Sprite LineIcon(Sprite src, bool onlyOnBlack = false)
         {
             if (src == null) return null;
             if (lineIcons.TryGetValue(src, out Sprite done) && done != null) return done;
@@ -326,6 +328,11 @@ namespace NOWT
                 var tex = new Texture2D(w, h, TextureFormat.RGBA32, true, true) { hideFlags = HideFlags.HideAndDontSave };
                 tex.ReadPixels(new Rect(r.x, r.y, w, h), 0, 0, false);
                 Color32[] px = tex.GetPixels32();
+                if (onlyOnBlack)
+                {
+                    int cornerA = px[0].a + px[w - 1].a + px[px.Length - w].a + px[px.Length - 1].a;
+                    if (cornerA < 4 * 128) { Object.Destroy(tex); lineIcons[src] = src; return src; }
+                }
                 for (int i = 0; i < px.Length; i++)
                 {
                     Color32 c = px[i];

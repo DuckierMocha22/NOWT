@@ -19,6 +19,7 @@ namespace NOWT.UI
         private static MinimapFrame minimap;
         private static TargetCamPanel targetCam;
         private static FlightDataPanel flightData;
+        private static FundsCounter funds;
         private static StatusDisplayMover damage;
         private static KillFeed killFeed;
         private static RangeBar rangeBar;
@@ -58,6 +59,7 @@ namespace NOWT.UI
                 rangeBar.Update(); // sets the can't-fire cue NOWT-MouseFlight's crosshair shows
                 throttle.Update(ac);
                 flightData.Update(ac);
+                funds.Update();
                 weapons.Update(ac);
                 capacitor.Update(ac, weapons.TilesRight, weapons.TilesTop);
                 gear.Update(ac);
@@ -148,6 +150,7 @@ namespace NOWT.UI
             bombSight = new BombSight(t);
             throttle = new ThrottleBar(t);
             flightData = new FlightDataPanel(t);
+            funds = new FundsCounter(t);
             weapons = new WeaponsPanel(t);
             capacitor = new CapacitorCard(t);
             gear = new GearCard(t);

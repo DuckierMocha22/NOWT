@@ -35,7 +35,7 @@ namespace NOWT.UI
             NewHud = cfg.Bind(h, "New HUD", true,
                 "New HUD in chase and cockpit views: throttle bar, weapons and countermeasures, minimap frame, target camera (chase only).");
             HudFunds = cfg.Bind(h, "Show Funds", true,
-                "Top-left card beside speed and altitude with your money, and for a few seconds the last change (green in, orange out).");
+                "Your money at the top of the screen, right of the target camera. Changes show under it (green in, orange out), then slide up into it and it counts to the new total.");
             HudTargetCam = cfg.Bind(h, "Target Camera Panel", true,
                 "Top-right panel showing the game's target camera picture of your locked target (chase view only; the cockpit already shows it).");
             HudMoveMinimap = cfg.Bind(h, "Move Minimap Into Frame", true, "Move and resize the game's minimap to fill the new bottom-right frame.");
