@@ -8,6 +8,8 @@ namespace NOWT.Tweaks
     {
         public ConfigEntry<bool> EscClosesMenus, MapMouseFallback;
         public ConfigEntry<float> MapDragSpeed;
+        public ConfigEntry<bool> CameraMouseFallback;
+        public ConfigEntry<float> CameraMouseSpeed;
         public ConfigEntry<bool> LockRules, SkipEmptyWeapons, BlockFireAfterResume, HoldToUnlock;
         public ConfigEntry<KeyCode> MultiLockKey;
         public ConfigEntry<float> HoldToUnlockTime;
@@ -21,6 +23,10 @@ namespace NOWT.Tweaks
                 "Big map: zoom with the mouse wheel and drag with the left button even if the game's binds for that ('Zoom View', 'Pan View', 'Tilt View') are missing. Only acts when the game's own binds give nothing.");
             MapDragSpeed = cfg.Bind(g, "Map Drag Speed", 12f,
                 new ConfigDescription("How far the big map moves per mouse movement when dragging with the fallback.", new AcceptableValueRange<float>(1f, 100f)));
+            CameraMouseFallback = cfg.Bind(g, "Camera Mouse Fallback", true,
+                "Free, controlled, orbit and flyby cameras: turn with the mouse even if the game's 'Pan View' / 'Tilt View' binds have no mouse axis. Only acts while those binds have nothing on the mouse.");
+            CameraMouseSpeed = cfg.Bind(g, "Camera Mouse Speed", 1f,
+                new ConfigDescription("How fast those cameras turn with the fallback.", new AcceptableValueRange<float>(0.1f, 5f)));
 
             const string w = "2. Weapons";
             LockRules = cfg.Bind(w, "Lock Rules", true,
