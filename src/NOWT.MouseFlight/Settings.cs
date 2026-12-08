@@ -56,8 +56,8 @@ namespace NOWT.MouseFlight
     /// <summary>NOWT-MouseFlight settings (BepInEx/config/nowt.mouseflight.cfg).</summary>
     internal class Settings
     {
-        public ConfigEntry<float> AimRingSize, CrosshairScale;
-        public ConfigEntry<bool> Enabled, ShowHudInChase, ShowAimReticle, ShowNoseMarker, ShowLeadDashes, KeyboardOverride;
+        public ConfigEntry<float> AimRingSize, CrosshairScale, HitMarkerOpacity;
+        public ConfigEntry<bool> Enabled, ShowHudInChase, ShowAimReticle, ShowNoseMarker, ShowLeadDashes, ShowHitMarkers, KeyboardOverride;
         public ConfigEntry<KeyboardShortcut> ToggleKey;
         public ConfigEntry<float> MouseSensitivity, MaxAimPitch, KeyboardDeadzone;
         public ConfigEntry<bool> InvertMouseY, InvertPitchOutput, InvertRollOutput, InvertYawOutput;
@@ -124,15 +124,19 @@ namespace NOWT.MouseFlight
 
             const string x = "8. Crosshair";
             ShowAimReticle = cfg.Bind(x, "Show Aim Reticle", true, "Draw a circle where the mouse aim point is.");
-            ShowNoseMarker = cfg.Bind(x, "Show Nose Marker", true, "Draw a small cross where the nose is pointing.");
+            ShowNoseMarker = cfg.Bind(x, "Show Nose Marker", true, "Draw a small ring with a dot where the nose is pointing.");
             AimRingSize = cfg.Bind(x, "Aim Ring Diameter", 50f,
                 new ConfigDescription("Diameter of the mouse-aim ring, in pixels at 1080p (scales with resolution).", new AcceptableValueRange<float>(20f, 300f)));
             CrosshairScale = cfg.Bind(x, "Crosshair Scale", 0.55f,
                 new ConfigDescription("Size of the whole crosshair (ring, nose marker, lead dashes, can't-fire X). 1 = as designed.", new AcceptableValueRange<float>(0.1f, 3f)));
             ShowLeadDashes = cfg.Bind(x, "Show Lead Dashes", true, "Draw three curved dashes leading from the aim ring towards the nose marker when they are apart.");
+            ShowHitMarkers = cfg.Bind(x, "Show Hit Markers", true,
+                "When your guns hit, spikes light up around the aim ring: one more in each corner per hit, looping after five.");
+            HitMarkerOpacity = cfg.Bind(x, "Hit Marker Opacity", 0.4f,
+                new ConfigDescription("How solid the hit marker spikes are.", new AcceptableValueRange<float>(0.1f, 1f)));
 
             const string c = "3. Camera";
-            CamDistance = cfg.Bind(c, "Distance", 1.0f, "Camera distance as a multiple of the default chase distance.");
+            CamDistance = cfg.Bind(c, "Distance", 1.0f, "Camera distance as a multiple of the default chase distance. The scroll wheel zooms from half this out to Max Zoom Out.");
             CamHeight = cfg.Bind(c, "Height", 0.22f, "Camera height above the aircraft, as a fraction of the distance.");
             CamStiffness = cfg.Bind(c, "Stiffness", 18f, "How quickly the camera swings to follow the aim point. Higher is tighter.");
             FovSpeedBoost = cfg.Bind(c, "FOV Speed Boost", 8f, "Extra degrees of field of view at the reference speed.");

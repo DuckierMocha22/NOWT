@@ -12,6 +12,8 @@ namespace NOWT.MouseFlight
         private static Quaternion camRot = Quaternion.identity;
         private static float zoom, zoomSpeed;
         private static float baseFov; // FOV before the hold-to-zoom magnification
+        private const float Closer = 0.75f;  // the chase distance: 25% closer than one length + one span
+        private const float MinZoom = -0.5f; // the wheel can bring it in to half that
 
         private static Vector3 camUp = Vector3.up;
 
@@ -77,11 +79,11 @@ namespace NOWT.MouseFlight
             if (GameManager.flightControlsEnabled && !Cursor.visible && !DynamicMap.mapMaximized)
                 zoomSpeed -= GameManager.playerInput.GetAxis("Zoom View") * 40f * dt;
             zoomSpeed = Mathf.Clamp(Mathf.Lerp(zoomSpeed, 0f, 4f * dt), -10f, 10f);
-            zoom = Mathf.Clamp(zoom + zoomSpeed * dt, 0f, cfg.MaxZoom.Value);
+            zoom = Mathf.Clamp(zoom + zoomSpeed * dt, MinZoom, cfg.MaxZoom.Value);
 
             // --- Camera pose: level horizon, looking along the aim ---
             var def = aircraft.definition;
-            float baseDist = Mathf.Max(def.length, def.width * 0.7f) + Mathf.Max(def.width, def.length * 0.7f);
+            float baseDist = (Mathf.Max(def.length, def.width * 0.7f) + Mathf.Max(def.width, def.length * 0.7f)) * Closer;
             float dist = baseDist * cfg.CamDistance.Value * (1f + zoom);
 
             Quaternion target = overTop ? OverTheTopLook(dt, cfg.CamRelevelSpeed.Value) : MouseAim.LookYawPitch;

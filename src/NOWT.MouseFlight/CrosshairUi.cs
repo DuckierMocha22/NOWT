@@ -9,13 +9,15 @@ namespace NOWT.MouseFlight
     /// Mouse-aim crosshair (design canvas: "C · crosshair (white)"), all white:
     /// • Aim ring: plain ring ("Aim Ring Diameter", default 50px), 3px line, faint dark halo, no dot. Fixed at screen centre
     ///   (also in free look: it marks where the camera looks, which is where the game picks lock targets).
-    /// • Nose marker: 5px dot plus four 9x4 rounded dashes starting 14px out, 1px dark outline.
+    /// • Nose marker (Style C, design canvas "C · Crosshair + nose marker"): a thin white ring a little
+    ///   smaller than the aim ring (0.78x its radius, 2.5px line, faint dark outline) with a 5px dot in it.
     /// • Lead dashes: three short arcs, curved like the ring, on the line from the ring towards the
     ///   nose. They start at a mask circle of twice the ring's radius and fill outward, nearest
     ///   first, as the nose moves out: a dash shows once it fits before the nose marker. Their
     ///   spacing grows with the distance.
     /// • "Crosshair Scale" (default 0.55) scales all of it; the sizes below are before scaling.
     /// • An orange X around the ring = the selected missile has a target but can't be fired yet.
+    /// • Hit markers: spikes around the ring for gun hits (HitMarkers).
     /// Sizes are in 1920x1080 reference pixels.
     /// Anti-aliasing: every shape is a baked sprite (NOWT-Core's SpriteBaker), re-baked when the
     /// resolution or the crosshair scale changes, so the edge stays one pixel soft at any size.
@@ -26,8 +28,9 @@ namespace NOWT.MouseFlight
     {
         // Sizes from the design canvas.
         private const float RingLine = 3f;
-        private const float DotSize = 5f, DashLen = 9f, DashW = 4f, DashGap = 14f;
-        private const float NoseReach = DashGap + DashLen;      // nose marker's outer edge, from its centre
+        private const float DotSize = 5f;
+        private const float NoseRingPerR = 0.78f, NoseLine = 2.5f; // nose ring radius as a share of the aim ring's
+        private float noseReach;                                   // nose marker's outer edge, from its centre
         private const float TrailLen = 16f, TrailW = 4f;
         private const float MaskScale = 2f;    // mask radius = 2x the ring radius
         private const float MaskSoft = 4f;     // a dash fades in over this many px as it leaves the mask
@@ -39,9 +42,10 @@ namespace NOWT.MouseFlight
         private readonly int[] arcKey = { -1, -1, -1 };
         private readonly Image[] arms = new Image[4];
         private readonly RectTransform[] armRects = new RectTransform[4];
-        private readonly Image[] dashes = new Image[4];
+        private readonly Image noseRing;
         private readonly Image dot;
         private readonly Image ring;
+        private readonly HitMarkers hitMarkers;
         /// <summary>Screen pixels per reference pixel the sprites were baked for.</summary>
         private static float aaPx = 1f;
         private float bakedPx = -1f;
@@ -70,6 +74,7 @@ namespace NOWT.MouseFlight
             aim = Ui.Place(Ui.Rect("Aim", parent), mid, mid, Vector2.zero, Vector2.zero);
             ring = Ui.Image(aim, "Ring", Color.white);
             Ui.Fill(ring.rectTransform);
+            hitMarkers = new HitMarkers(aim); // hides with the ring
 
             // Lead dashes: a container at the ring centre, turned to face the nose; arcs along its +x axis.
             trail = Ui.Place(Ui.Rect("LeadDashes", parent), mid, mid, Vector2.zero, Vector2.zero);
@@ -83,18 +88,10 @@ namespace NOWT.MouseFlight
             }
             trail.gameObject.SetActive(false);
 
-            // Nose marker: dot + four rounded dashes.
-            float noseBox = (NoseReach + 2f) * 2f;
-            nose = Ui.Place(Ui.Rect("Nose", parent), mid, mid, Vector2.zero, new Vector2(noseBox, noseBox));
-            for (int i = 0; i < 4; i++)
-            {
-                var d = dashes[i] = Ui.Image(nose, "Dash" + i, Color.white);
-                float ang = 90f * i, off = DashGap + DashLen / 2f;
-                Ui.Place(d.rectTransform, mid, mid,
-                    new Vector2(Mathf.Cos(ang * Mathf.Deg2Rad), Mathf.Sin(ang * Mathf.Deg2Rad)) * off,
-                    new Vector2(DashLen + 4, DashW + 4));
-                d.rectTransform.localRotation = Quaternion.Euler(0, 0, ang);
-            }
+            // Nose marker: thin ring (sized with the aim ring in SetRingSize) + centre dot.
+            nose = Ui.Place(Ui.Rect("Nose", parent), mid, mid, Vector2.zero, Vector2.zero);
+            noseRing = Ui.Image(nose, "NoseRing", Color.white);
+            Ui.Fill(noseRing.rectTransform);
             dot = Ui.Image(nose, "Dot", Color.white);
             float dotBox = DotSize + 4f;
             Ui.Place(dot.rectTransform, mid, mid, Vector2.zero, new Vector2(dotBox, dotBox));
@@ -107,15 +104,9 @@ namespace NOWT.MouseFlight
             bakedPx = aaPx = px;
             foreach (var c in arcCache.Values) SpriteBaker.Free(c.Item1);
             arcCache.Clear();
-            SpriteBaker.Free(dashes[0].sprite); SpriteBaker.Free(dot.sprite); SpriteBaker.Free(arms[0].sprite);
+            SpriteBaker.Free(dot.sprite); SpriteBaker.Free(arms[0].sprite);
             for (int i = 0; i < 3; i++) { arcKey[i] = -1; arcs[i].sprite = null; }
 
-            Sprite pill = SpriteBaker.Bake(aaPx, -DashLen / 2 - 2, -DashW / 2 - 2, DashLen + 4, DashW + 4, (x, y) =>
-            {
-                float qx = Mathf.Max(Mathf.Abs(x) - (DashLen - DashW) / 2f, 0f);
-                return Mathf.Sqrt(qx * qx + y * y) - DashW / 2f;
-            }, 1f, 1f, 0.7f);
-            foreach (Image d in dashes) d.sprite = pill;
             float dotBox = DotSize + 4f;
             dot.sprite = SpriteBaker.Bake(aaPx, -dotBox / 2, -dotBox / 2, dotBox, dotBox, (x, y) => Mathf.Sqrt(x * x + y * y) - DotSize / 2f, 1f, 1f, 0.7f);
 
@@ -140,6 +131,16 @@ namespace NOWT.MouseFlight
             aim.sizeDelta = new Vector2(box, box);
             ring.sprite = SpriteBaker.Bake(aaPx, -box / 2, -box / 2, box, box,
                 (x, y) => Mathf.Abs(Mathf.Sqrt(x * x + y * y) - r) - RingLine / 2f, 0.9f, 1f, 0.27f);
+            hitMarkers.Layout(aaPx, r, RingLine);
+
+            // Nose ring follows the aim ring's size.
+            float nr = r * NoseRingPerR;
+            noseReach = nr + NoseLine / 2f;
+            SpriteBaker.Free(noseRing.sprite);
+            float nbox = (noseReach + 3f) * 2f;
+            nose.sizeDelta = new Vector2(nbox, nbox);
+            noseRing.sprite = SpriteBaker.Bake(aaPx, -nbox / 2, -nbox / 2, nbox, nbox,
+                (x, y) => Mathf.Abs(Mathf.Sqrt(x * x + y * y) - nr) - NoseLine / 2f, 1f, 0.75f, 0.6f);
             float armStart = r + RingLine + 4f;
             for (int i = 0; i < 4; i++)
             {
@@ -164,6 +165,7 @@ namespace NOWT.MouseFlight
             bool showAim = live && Plugin.Cfg.ShowAimReticle.Value;
             SetActive(aim, showAim);
             SetActive(cue, showAim && Bridge.CantFire());
+            hitMarkers.Update(showAim);
 
             Transform t = ac.cockpit.transform;
             Vector2 n = default;
@@ -185,9 +187,9 @@ namespace NOWT.MouseFlight
             // Spacing grows with the distance (about 36px apart with the nose 270px out).
             float maskR = ringR * MaskScale;
             float spacing = Mathf.Clamp(MinSpacing + (dist - maskR) * SpacingPerPx, MinSpacing, MaxSpacing);
-            // Where the nose symbol begins: the nose marker's dashes, or in a heli the W and its side bars
+            // Where the nose symbol begins: the nose marker's ring, or in a heli the W and its side bars
             // (heli HUD sizes are unscaled reference px; this container is scaled by "Crosshair Scale").
-            float reach = Bridge.HeliNoseShown() && dist > 0.01f ? Bridge.HeliNoseReach(-n / dist) / scale : NoseReach;
+            float reach = Bridge.HeliNoseShown() && dist > 0.01f ? Bridge.HeliNoseReach(-n / dist) / scale : noseReach;
             float room = dist - reach - 2f;
             for (int i = 0; i < 3; i++)
             {
