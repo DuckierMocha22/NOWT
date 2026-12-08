@@ -43,11 +43,39 @@ namespace NOWT.MouseFlight
     [HarmonyPatch(typeof(CameraOrbitState), nameof(CameraOrbitState.UpdateState))]
     internal static class OrbitUpdatePatch
     {
+        /// <summary>Orbit was picked in the camera menu (hold Switch View): keep it until the view changes.</summary>
+        public static bool ChosenFromMenu;
+
         private static bool Prefix(CameraStateManager cam)
         {
-            if (!MouseAim.CanHijack(cam, out _)) return true;
+            if (ChosenFromMenu || !MouseAim.CanHijack(cam, out _)) return true;
             cam.SwitchState(cam.chaseState);
             return false;
+        }
+    }
+
+    [HarmonyPatch(typeof(CameraControlUI), nameof(CameraControlUI.SetCamOrbit))]
+    internal static class MenuOrbitPatch
+    {
+        private static void Prefix() => OrbitUpdatePatch.ChosenFromMenu = true;
+    }
+
+    [HarmonyPatch(typeof(CameraOrbitState), nameof(CameraOrbitState.LeaveState))]
+    internal static class OrbitLeavePatch
+    {
+        private static void Postfix() => OrbitUpdatePatch.ChosenFromMenu = false;
+    }
+
+    /// <summary>
+    /// The game's "Free Look" (right mouse by default) is left bound so the free and controlled cameras
+    /// can turn, but while mouse aim flies, right mouse is NOWT's zoom: the game doesn't see Free Look then.
+    /// </summary>
+    [HarmonyPatch(typeof(Rewired.Player), nameof(Rewired.Player.GetButton), new[] { typeof(string) })]
+    internal static class BlockGameFreeLookPatch
+    {
+        private static void Postfix(string actionName, ref bool __result)
+        {
+            if (__result && MouseAim.IsLive && actionName == "Free Look") __result = false;
         }
     }
 

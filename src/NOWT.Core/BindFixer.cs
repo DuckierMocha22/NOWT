@@ -18,6 +18,15 @@ namespace NOWT
     internal static class BindFixer
     {
         private static readonly List<ActionElementMap> disabled = new List<ActionElementMap>();
+
+        /// <summary>
+        /// Game actions never switched off, even on a NOWT key. "Zoom View": the big map zooms with the wheel.
+        /// "Free Look": the free, controlled and selection cameras only turn while it is held (right mouse);
+        /// NOWT-MouseFlight blocks it itself while mouse aim is flying.
+        /// </summary>
+        private static readonly HashSet<string> keepBound = new HashSet<string> { "Zoom View", "Free Look" };
+
+        private static bool KeepBound(ActionElementMap aem) => keepBound.Contains(ReInput.mapping.GetAction(aem.actionId)?.name ?? "");
         private static bool applied;
 
         private sealed class Claim
@@ -73,7 +82,7 @@ namespace NOWT
                 if (!map.enabled) continue;
                 foreach (ActionElementMap aem in map.AllMaps)
                 {
-                    if (aem.enabled && aem.modifierKey1 == ModifierKey.None && keys.Contains(aem.keyCode))
+                    if (aem.enabled && aem.modifierKey1 == ModifierKey.None && keys.Contains(aem.keyCode) && !KeepBound(aem))
                     {
                         Handle(aem, aem.keyCode.ToString());
                         found++;
@@ -91,7 +100,7 @@ namespace NOWT
                     foreach (ActionElementMap aem in map.AllMaps)
                     {
                         if (aem.enabled && aem.modifierKey1 == ModifierKey.None && aem.elementIdentifierName != null
-                            && buttons.Contains(aem.elementIdentifierName))
+                            && buttons.Contains(aem.elementIdentifierName) && !KeepBound(aem))
                         {
                             Handle(aem, "Mouse " + aem.elementIdentifierName);
                             found++;
@@ -110,8 +119,7 @@ namespace NOWT
                         string el = aem.elementIdentifierName ?? "";
                         // "Zoom View" stays bound: the big map zooms with it. The wheel throttle
                         // zeroes it while flying instead.
-                        if (aem.enabled && el.IndexOf("wheel", StringComparison.OrdinalIgnoreCase) >= 0
-                            && ReInput.mapping.GetAction(aem.actionId)?.name != "Zoom View")
+                        if (aem.enabled && el.IndexOf("wheel", StringComparison.OrdinalIgnoreCase) >= 0 && !KeepBound(aem))
                         {
                             Handle(aem, "Mouse " + el);
                             found++;
