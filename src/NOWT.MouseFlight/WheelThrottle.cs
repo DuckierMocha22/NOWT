@@ -19,6 +19,19 @@ namespace NOWT.MouseFlight
         public static bool AfterburnerOn { get; private set; }
         public static bool HasAfterburner { get; private set; }
 
+        /// <summary>True while the game's auto-hover flies the throttle; the wheel then sets the climb rate.</summary>
+        public static bool Hovering { get; private set; }
+
+        /// <summary>Climb (+) / descent (-) rate in m/s the wheel is asking auto-hover for.</summary>
+        public static float HoverClimb { get; private set; }
+
+        // Auto-hover (ControlsFilter.AutoHover) reads the throttle lever as a climb command:
+        // (throttle - 0.5) * 8 m/s, with 0.4..0.6 meaning "hold altitude", then writes its own
+        // engine throttle into the same input. So while it runs, the wheel steps the lever around 0.5.
+        private const float HoverBase = 0.5f, HoverDeadband = 0.1f, HoverClimbPerUnit = 8f;
+        private static int hoverNotches;         // 0 = hold; each notch beyond the dead band climbs/descends a bit more
+        private static float engineThrottle;     // the throttle the engine actually got last physics tick
+
         private static Aircraft current;
         private static float lastGameThrottle = -1f;
         private static int lastAppliedFrame = -100;
@@ -36,19 +49,23 @@ namespace NOWT.MouseFlight
             if (!GameManager.IsLocalAircraft(ac)) return false;
             // Helicopters: the game's collective is the same throttle input (0..1, already
             // un-inverted by the game), and they have no afterburner, so the wheel just steps it.
-            // In auto-hover the game reads it as a climb/descend command around its hover point.
+            // In auto-hover the game reads it as a climb/descend command around its hover point (see ApplyHover).
             return true;
         }
 
-        /// <summary>Collect wheel notches. Called from the game's own throttle code (runs in Update).</summary>
+        /// <summary>Collect wheel notches, every frame (the game's throttle code runs on physics ticks in auto-hover).</summary>
         public static void ReadWheel()
         {
+            if (!IsLive) { pendingNotches = 0; wheelRemainder = 0f; return; }
             if (Cursor.visible || !GameManager.flightControlsEnabled || DynamicMap.mapMaximized) return;
             wheelRemainder += Input.mouseScrollDelta.y;
             int notches = (int)wheelRemainder; // truncates toward zero; smooth-scroll mice add up
             wheelRemainder -= notches;
             pendingNotches += notches;
         }
+
+        /// <summary>Before the game writes the throttle: what the engine got last tick (auto-hover's own setting).</summary>
+        public static void BeforeGame(ControlInputs inputs) => engineThrottle = inputs.throttle;
 
         public static void Apply(Aircraft ac, ControlInputs inputs)
         {
@@ -63,6 +80,21 @@ namespace NOWT.MouseFlight
                 Percent = Mathf.Clamp(inputs.throttle / dryMax * 100f, 0f, 100f);
                 lastGameThrottle = inputs.throttle;
                 pendingNotches = 0;
+                Hovering = false;
+            }
+
+            bool hover = ac.IsAutoHoverEnabled();
+            if (hover != Hovering)
+            {
+                Hovering = hover;
+                if (hover) hoverNotches = 0; // auto-hover on: hold altitude until the wheel says otherwise
+                else Percent = Mathf.Clamp(engineThrottle / dryMax * 100f, 0f, 100f); // carry on from where auto-hover left the engine
+                Plugin.Log.LogInfo(hover ? "Throttle: auto-hover on, the wheel sets climb/descent." : "Throttle: auto-hover off, the wheel is the throttle again.");
+            }
+            if (hover)
+            {
+                ApplyHover(inputs, dryMax);
+                return;
             }
 
             // The game's own throttle keys/axis still work: if they moved the throttle, follow them.
@@ -83,6 +115,36 @@ namespace NOWT.MouseFlight
             ThrottleInfo.ReportWheel(Percent / 100f, AfterburnerOn); // what NOWT-UI's throttle bar shows
         }
 
+        private static void ApplyHover(ControlInputs inputs, float dryMax)
+        {
+            float step = Mathf.Max(Plugin.Cfg.ThrottleStep.Value, 0.5f) / 100f;
+            int maxNotches = Mathf.Max(1, Mathf.CeilToInt((HoverBase - HoverDeadband) / step));
+
+            // The game's own throttle keys/axis still work: if they moved the lever, follow them.
+            if (Mathf.Abs(inputs.throttle - lastGameThrottle) > 0.0005f)
+            {
+                float off = inputs.throttle - HoverBase;
+                hoverNotches = Mathf.Abs(off) < HoverDeadband ? 0 : (int)Mathf.Sign(off) * Mathf.Max(1, Mathf.RoundToInt((Mathf.Abs(off) - HoverDeadband) / step));
+            }
+            lastGameThrottle = inputs.throttle;
+
+            if (pendingNotches != 0)
+            {
+                hoverNotches = Mathf.Clamp(hoverNotches + pendingNotches, -maxNotches, maxNotches);
+                pendingNotches = 0;
+            }
+
+            // First notch either way steps just past the dead band, so every notch does something.
+            float lever = hoverNotches == 0 ? HoverBase
+                : Mathf.Clamp01(HoverBase + Mathf.Sign(hoverNotches) * (HoverDeadband + 0.02f + (Mathf.Abs(hoverNotches) - 1) * step));
+            inputs.throttle = lever;
+            HoverClimb = hoverNotches == 0 ? 0f : (lever - HoverBase) * HoverClimbPerUnit;
+            AfterburnerOn = false;
+            lastAppliedFrame = Time.frameCount;
+            Percent = Mathf.Clamp(engineThrottle / dryMax * 100f, 0f, 100f);
+            ThrottleInfo.ReportWheel(Percent / 100f, false); // the HUD bar shows what auto-hover gives the engine
+        }
+
         // --- On-screen readout ---
 
         private static GUIStyle style;
@@ -92,9 +154,11 @@ namespace NOWT.MouseFlight
             if (Event.current.type != EventType.Repaint || !IsLive || !Plugin.Cfg.ShowThrottleReadout.Value || Cursor.visible || UiPlusCompat.OwnsHud) return;
             if (style == null)
                 style = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
-            string text = AfterburnerOn ? "THR  AB" : $"THR  {Mathf.RoundToInt(Percent)}%";
+            string text = Hovering
+                ? (HoverClimb == 0f ? "HOVER  HOLD" : $"HOVER  {(HoverClimb > 0f ? "UP" : "DN")} {Mathf.Abs(HoverClimb):0.0} m/s")
+                : AfterburnerOn ? "THR  AB" : $"THR  {Mathf.RoundToInt(Percent)}%";
             style.normal.textColor = AfterburnerOn ? new Color(1f, 0.55f, 0.1f) : new Color(0.75f, 1f, 0.75f);
-            GUI.Label(new Rect(Screen.width * 0.5f - 260f, Screen.height - 120f, 160f, 30f), text, style);
+            GUI.Label(new Rect(Screen.width * 0.5f - 260f, Screen.height - 120f, 220f, 30f), text, style);
         }
     }
 
@@ -106,7 +170,11 @@ namespace NOWT.MouseFlight
         private static readonly AccessTools.FieldRef<PilotBaseState, Pilot> PilotRef =
             AccessTools.FieldRefAccess<PilotBaseState, Pilot>("pilot");
 
-        private static int lastWheelFrame = -1;
+        private static void Prefix(PilotPlayerState __instance)
+        {
+            ControlInputs inputs = InputsRef(__instance);
+            if (inputs != null) WheelThrottle.BeforeGame(inputs);
+        }
 
         private static void Postfix(PilotPlayerState __instance)
         {
@@ -114,11 +182,6 @@ namespace NOWT.MouseFlight
             if (!WheelThrottle.AppliesTo(ac)) return;
             ControlInputs inputs = InputsRef(__instance);
             if (inputs == null) return;
-            if (Time.frameCount != lastWheelFrame) // once per frame, even if the game calls this twice
-            {
-                lastWheelFrame = Time.frameCount;
-                WheelThrottle.ReadWheel();
-            }
             WheelThrottle.Apply(ac, inputs);
         }
     }

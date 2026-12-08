@@ -36,6 +36,7 @@ namespace NOWT.MouseFlight
                 Cfg.FreeLookKey, Cfg.AfterburnerKey, Cfg.WheelThrottle, Cfg.ZoomKey, Cfg.ZoomEnabled);
 
             Hooks.OnUpdate(Name, 0, HotkeysTick);
+            Hooks.OnUpdate("Wheel throttle", 1, WheelThrottle.ReadWheel);
             Hooks.OnLateUpdate("Crosshair", 150, CrosshairLayer.LateUpdate); // after NOWT-UI's HUD (heli W, can't-fire state)
             Hooks.OnGUI("Flight debug overlay", 0, Telemetry.DrawOverlay);
             Hooks.OnGUI("Throttle readout", 10, () => { if (!Bridge.HudVisible()) WheelThrottle.Draw(); }); // the HUD has a throttle bar
