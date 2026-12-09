@@ -130,8 +130,7 @@ namespace NOWT.UI
             r.text.overflowMode = TextOverflowModes.Overflow;
             r.text.richText = true;
             Ui.Fill(r.text.rectTransform, 0, 2, 0, 0);
-            Ui.Outline(r.text, 0.28f);
-            Ui.Smooth(r.text);
+            Ui.OutlineOutside(r.text, 0.2f);
             Ui.DropShadow(r.text);
             return r;
         }

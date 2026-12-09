@@ -144,14 +144,14 @@ namespace NOWT.UI
             r.text = Ui.Label(r.card.rectTransform, "Text", 15, Ui.CText, TextAlignmentOptions.MidlineLeft, bold: true);
             r.text.overflowMode = TextOverflowModes.Overflow;
             Ui.Fill(r.text.rectTransform, 0, 2, 0, 0);
-            Ui.Outline(r.text, 0.28f);
+            Ui.OutlineOutside(r.text, 0.2f);
             Ui.Smooth(r.text);
             Ui.DropShadow(r.text);
             r.cashCard = Ui.Trap(r.rt, "Cash", Color.clear, Color.clear, 0f);
             r.cashText = Ui.Label(r.cashCard.rectTransform, "Text", 13, Color.white, TextAlignmentOptions.Midline, bold: true);
             r.cashText.overflowMode = TextOverflowModes.Overflow;
             Ui.Fill(r.cashText.rectTransform, 0, 2, 0, 0);
-            Ui.Outline(r.cashText, 0.28f);
+            Ui.OutlineOutside(r.cashText, 0.2f);
             Ui.Smooth(r.cashText);
             Ui.DropShadow(r.cashText);
             return r;
