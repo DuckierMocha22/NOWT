@@ -10,6 +10,21 @@ namespace NOWT
     /// </summary>
     internal static class HudCanvas
     {
+        /// <summary>
+        /// Keeps the canvas 1080 units tall on screens wider than 16:9 (ultrawide), so cards placed from the top
+        /// or bottom fit and the extra width goes to the sides; narrower screens match the width instead.
+        /// </summary>
+        private sealed class HudAspect : MonoBehaviour
+        {
+            public CanvasScaler scaler;
+            private void Update()
+            {
+                if (scaler == null || Screen.height <= 0) return;
+                float m = Screen.width >= Screen.height * (16f / 9f) - 1f ? 1f : 0f;
+                if (scaler.matchWidthOrHeight != m) scaler.matchWidthOrHeight = m;
+            }
+        }
+
         public static RectTransform Rect { get; private set; }
 
         private static readonly List<(int order, RectTransform layer)> layers = new List<(int, RectTransform)>();
@@ -47,6 +62,7 @@ namespace NOWT
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
             scaler.matchWidthOrHeight = 0.5f;
+            root.AddComponent<HudAspect>().scaler = scaler;
             Rect = (RectTransform)root.transform;
         }
 
