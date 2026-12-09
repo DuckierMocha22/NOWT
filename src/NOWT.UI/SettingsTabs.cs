@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using BepInEx.Configuration;
 using Cysharp.Threading.Tasks;
 using HarmonyLib;
 using NuclearOption.Chat;
@@ -50,6 +51,20 @@ namespace NOWT.UI
             if (d is TMP_Dropdown td && td.options.Count > 0) l = td.options.Select(o => o.text).ToList();
             else if (d is Dropdown ud && ud.options.Count > 0) l = ud.options.Select(o => o.text).ToList();
             return l != null && l.Count >= fallback.Length ? l.ToArray() : fallback;
+        }
+
+        // A NOWT config entry (bool or float) as a toggle or slider; null when the entry isn't there.
+        private static Opt NowtToggle(string guid, string sec, string key, string label, string desc)
+        {
+            ConfigEntryBase e = NowtCfg.Find(guid, sec, key);
+            return e != null && e.SettingType == typeof(bool) ? new CfgOpt { Entry = e, Label = label, Desc = desc, Nowt = true, Kind = Kind.Toggle } : null;
+        }
+
+        private static Opt NowtSlider(string guid, string sec, string key, float min, float max, float step, int dec, string unit, string label, string desc)
+        {
+            ConfigEntryBase e = NowtCfg.Find(guid, sec, key);
+            return e != null && e.SettingType == typeof(float)
+                ? new CfgOpt { Entry = e, Label = label, Desc = desc, Nowt = true, Kind = Kind.Slider, Min = min, Max = max, Step = step, Dec = dec, Unit = unit } : null;
         }
 
         private static Group AddGroup(List<Group> list, string label, string note, params Opt[] opts)
@@ -213,6 +228,11 @@ namespace NOWT.UI
             float R(string slider, float min, float max, out float hi) { Range(m, slider, ref min, ref max); hi = max; return min; }
             Action after = HudAfter;
             float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 16f / 9f;
+
+            AddGroup(list, "NOWT HUD Layout", "Size and width of the NOWT HUD on any screen shape",
+                NowtSlider(NowtCfg.Core, "2. HUD Layout", "HUD Scale", HudLayoutMath.MinHudScale, HudLayoutMath.MaxHudScale, 0.05f, 2, "x", "HUD scale", "Size of the NOWT HUD. 1 = as designed."),
+                NowtToggle(NowtCfg.Core, "2. HUD Layout", "Limit HUD Width", "Limit HUD width", "Ultrawide: keep the HUD in a centred area instead of spreading to the screen edges."),
+                NowtSlider(NowtCfg.Core, "2. HUD Layout", "Max HUD Aspect", HudLayoutMath.RefAspect, 4f, 0.05f, 2, ":1", "Max HUD width", "Widest HUD shape when the width is limited: 1.78 = 16:9, 2.39 = 21:9, 3.56 = 32:9."));
 
             float hudT = R("HUDTextSizeSlider", 20, 60, out float hudT1);
             float hmdT = R("HMDTextSizeSlider", 20, 60, out float hmdT1);
