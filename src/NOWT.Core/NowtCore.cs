@@ -36,7 +36,9 @@ namespace NOWT
         private void Awake()
         {
             Log = Logger;
+            var upd = ConfigUpdater.Begin(Config, Name); // before binding: binding rewrites the file
             Cfg = new CoreSettings(Config);
+            upd.Finish();
             BindFixer.Init(Cfg);
             new Harmony(Guid).PatchAll(typeof(NowtCore).Assembly);
 

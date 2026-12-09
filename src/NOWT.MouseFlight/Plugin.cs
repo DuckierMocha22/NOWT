@@ -25,7 +25,9 @@ namespace NOWT.MouseFlight
         private void Awake()
         {
             Log = Logger;
+            var upd = ConfigUpdater.Begin(Config, Name); // before binding: binding rewrites the file
             Cfg = new Settings(Config);
+            upd.Finish();
             new Harmony(Guid).PatchAll(typeof(Plugin).Assembly);
 
             Bridge.MouseAimLive = () => MouseAim.IsLive;
