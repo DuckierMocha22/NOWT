@@ -21,14 +21,24 @@ namespace NOWT
         public const string Guid = "nowt.core";
         public const string Name = "NOWT-Core";
         /// <summary>One version for every module; they ship together. Keep in step with &lt;Version&gt; in Directory.Build.props.</summary>
-        public const string Version = "0.24.1";
+        public const string Version = "0.25.0";
 
         internal static ManualLogSource Log;
         internal static CoreSettings Cfg;
 
+        /// <summary>
+        /// True while the mission running is NOWT-UI's main menu background (an offline single-player host
+        /// nobody flies in). Every module treats it as "not in a mission".
+        /// </summary>
+        internal static bool MenuWorld;
+        /// <summary>Frame a NOWT screen last handled Esc itself; Esc helpers stand aside around it.</summary>
+        internal static int EscOwnedFrame = -10;
+        internal static bool EscOwned => Time.frameCount - EscOwnedFrame <= 1;
+
         /// <summary>True in a single-player or multiplayer mission where the mod may run.</summary>
         internal static bool AllowedHere()
         {
+            if (MenuWorld) return false;
             if (GameManager.gameState == GameState.SinglePlayer) return true;
             return GameManager.gameState == GameState.Multiplayer && Cfg.AllowInMultiplayer.Value;
         }

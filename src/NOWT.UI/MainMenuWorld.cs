@@ -1,0 +1,340 @@
+using System;
+using System.Linq;
+using HarmonyLib;
+using NuclearOption.Networking;
+using NuclearOption.SavedMission;
+using NuclearOption.SceneLoading;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace NOWT.UI
+{
+    /// <summary>
+    /// Main menu with a 3D world behind it (experimental). When the game's main menu scene is up, this starts
+    /// an offline single-player host on a built-in mission (Carrier Duel by default), the same way the game's
+    /// single-player menu does, but nobody joins a side: the game's mission UI is hidden, every NOWT module sees
+    /// NowtCore.MenuWorld and stays off, and the camera circles a carrier. A placeholder menu is drawn over it.
+    ///
+    /// Picking an entry stops the host (the game then loads its own main menu scene, as after any mission) and,
+    /// once that scene is up, runs the game's own MainMenu action for it (missions, multiplayer, encyclopedia ...).
+    /// "Classic menu" stops it and stays on the game's main menu until the player leaves it.
+    /// </summary>
+    internal static class MainMenuWorld
+    {
+        private enum Phase { Idle, Starting, InWorld, Leaving }
+        private enum Dest { None, Missions, Multiplayer, Encyclopedia, Editor, Settings, Workshop, Classic }
+
+        private static Phase phase;
+        private static Dest pending;
+        private static bool classicThisVisit; // stay on the game's menu until the main menu scene is left
+        private static bool failed;
+        private static float menuSince = -1f, startedAt;
+
+        private static Ship carrier;
+        private static float orbit;
+        private static int lastCarrierSearch;
+
+        public static bool InWorld => phase == Phase.InWorld;
+
+        // ---------- boot curtain (BootCurtain hides the game's menu while this loads) ----------
+
+        private static float inWorldSince, cameraSince = -1f;
+
+        /// <summary>The game's own main menu would show now but shouldn't: the world is on its way, or a pick is being carried out.</summary>
+        internal static bool WantsCurtain
+        {
+            get
+            {
+                if (failed) return false;
+                switch (phase)
+                {
+                    case Phase.Starting:
+                    case Phase.Leaving:
+                        return true;
+                    case Phase.InWorld: // until the camera is on the carrier and has settled
+                        float t = Time.unscaledTime;
+                        return t - inWorldSince < 4f && (cameraSince < 0f || t - cameraSince < 0.6f);
+                    default:
+                        if (SceneManager.GetActiveScene().path != MapLoader.MainMenu) return false;
+                        if (pending != Dest.None) return true;
+                        return !classicThisVisit && Plugin.Cfg.MainMenuWorld.Value;
+                }
+            }
+        }
+
+        /// <summary>0 the game preloading, 1 the world loading, 2 ready or leaving.</summary>
+        internal static int CurtainStage =>
+            phase == Phase.InWorld || phase == Phase.Leaving ? 2
+            : phase == Phase.Starting || MainMenu.State == MainMenu.LoadingState.Loaded ? 1 : 0;
+
+        private static Dest loadingDest; // the menu last picked, named on the curtain until the world starts again
+
+        internal static string CurtainCaption =>
+            $"<cspace=0.14em>LOADING {(MainMenu.State != MainMenu.LoadingState.Loaded ? "GAME DATA" : DestName(loadingDest))}</cspace>";
+
+        private static string DestName(Dest d)
+        {
+            switch (d)
+            {
+                case Dest.Missions: return "MISSIONS";
+                case Dest.Multiplayer: return "MULTIPLAYER";
+                case Dest.Encyclopedia: return "ENCYCLOPEDIA";
+                case Dest.Editor: return "MISSION EDITOR";
+                case Dest.Settings: return "SETTINGS";
+                case Dest.Workshop: return "WORKSHOP";
+                case Dest.Classic: return "CLASSIC MENU";
+                default: return "MAIN MENU";
+            }
+        }
+
+        /// <summary>Stay on the game's own main menu until the player leaves it.</summary>
+        internal static void KeepClassic() => classicThisVisit = true;
+
+        // ---------- per frame ----------
+
+        public static void LateUpdate()
+        {
+            if (failed) return;
+            try { Tick(); }
+            catch (Exception e)
+            {
+                failed = true;
+                NowtCore.MenuWorld = false;
+                Plugin.Log.LogError($"Main menu world error, turning it off for this session: {e}");
+            }
+        }
+
+        private static void Tick()
+        {
+            bool inMainMenu = SceneManager.GetActiveScene().path == MapLoader.MainMenu;
+            if (inMainMenu) { if (menuSince < 0f) menuSince = Time.unscaledTime; }
+            else { menuSince = -1f; if (phase == Phase.Idle) classicThisVisit = false; }
+
+            switch (phase)
+            {
+                case Phase.Idle:
+                    NowtCore.MenuWorld = false;
+                    if (!inMainMenu || !MenuReady()) return;
+                    if (pending != Dest.None) { RunPending(); return; }
+                    if (classicThisVisit || !Plugin.Cfg.MainMenuWorld.Value) return;
+                    Start();
+                    return;
+
+                case Phase.Starting:
+                    if (!inMainMenu && GameManager.gameState == GameState.SinglePlayer && SceneSingleton<CameraStateManager>.i != null)
+                    {
+                        phase = Phase.InWorld;
+                        inWorldSince = Time.unscaledTime;
+                        cameraSince = -1f;
+                        carrier = null;
+                        lastCarrierSearch = -999;
+                        orbit = 30f;
+                        Plugin.Log.LogInfo($"Main menu world: loaded in {Time.unscaledTime - startedAt:0.0}s");
+                        try { MusicManager.i?.PlayMenuMusic(); } catch { /* not important */ }
+                        return;
+                    }
+                    if (inMainMenu && Time.unscaledTime - startedAt > 5f && !NetworkActive())
+                    {
+                        Plugin.Log.LogWarning("Main menu world: host did not start, showing the game's main menu");
+                        Fallback();
+                    }
+                    return;
+
+                case Phase.InWorld:
+                    if (inMainMenu) { phase = Phase.Idle; return; } // host stopped some other way
+                    HideGameUi();
+                    DriveCamera();
+                    return;
+
+                case Phase.Leaving:
+                    if (inMainMenu && !NetworkActive()) { phase = Phase.Idle; NowtCore.MenuWorld = false; }
+                    return;
+            }
+        }
+
+        /// <summary>The game's main menu scene has finished its own start (preloads, Steam, game setup).</summary>
+        private static bool MenuReady()
+        {
+            if (MainMenu.State != MainMenu.LoadingState.Loaded || GameManager.gameState != GameState.Menu) return false;
+            if (NetworkActive()) return false;
+            return menuSince >= 0f && Time.unscaledTime - menuSince > 1f;
+        }
+
+        private static bool NetworkActive()
+        {
+            var nm = NetworkManagerNuclearOption.i;
+            return nm != null && (nm.Server.Active || nm.Client.Active);
+        }
+
+        private static void Fallback()
+        {
+            phase = Phase.Idle;
+            NowtCore.MenuWorld = false;
+            classicThisVisit = true;
+        }
+
+        // ---------- start / leave ----------
+
+        private static void Start()
+        {
+            string name = Plugin.Cfg.MainMenuMission.Value;
+            if (!FindMission(name, out Mission mission))
+            {
+                Fallback();
+                return;
+            }
+            Plugin.Log.LogInfo($"Main menu world: starting '{name}' on {mission.MapKey}");
+            NowtCore.MenuWorld = true;
+            loadingDest = Dest.None;
+            phase = Phase.Starting;
+            startedAt = Time.unscaledTime;
+            MissionManager.SetMission(mission, checkIfSame: false);
+            NetworkManagerNuclearOption.i.StartHost(new HostOptions(SocketType.Offline, GameState.SinglePlayer, mission.MapKey));
+        }
+
+        private static bool FindMission(string name, out Mission mission)
+        {
+            mission = null;
+            var group = MissionGroup.BuiltIn;
+            MissionKey key = group.GetMissions().FirstOrDefault(k => string.Equals(k.Name, name, StringComparison.OrdinalIgnoreCase));
+            if (key.Name == null)
+            {
+                Plugin.Log.LogWarning($"Main menu world: no built-in mission '{name}'. Built-in missions: "
+                                      + string.Join(", ", group.GetMissions().Select(k => k.Name)));
+                return false;
+            }
+            if (!MissionSaveLoad.TryLoad(key, out mission, out string error) || mission == null)
+            {
+                Plugin.Log.LogWarning($"Main menu world: could not load '{name}': {error}");
+                return false;
+            }
+            return true;
+        }
+
+        private static void Leave(Dest dest)
+        {
+            if (phase != Phase.InWorld) return;
+            Plugin.Log.LogInfo($"Main menu world: leaving for {dest}");
+            pending = dest;
+            loadingDest = dest;
+            phase = Phase.Leaving;
+            if (settings != null) UnityEngine.Object.Destroy(settings);
+            NetworkManagerNuclearOption.i.Stop(setDisconnectReason: true); // no "Disconnected" notice on the menu
+        }
+
+        /// <summary>Back on the game's main menu after leaving: do what was picked with the game's own MainMenu.</summary>
+        private static void RunPending()
+        {
+            Dest d = pending;
+            pending = Dest.None;
+            var menu = UnityEngine.Object.FindObjectOfType<MainMenu>();
+            if (menu == null) return;
+            switch (d)
+            {
+                case Dest.Missions: menu.SelectMissions(); break;
+                case Dest.Multiplayer: classicThisVisit = true; menu.SelectMultiplayer(); break; // stays here if Steam is down
+                case Dest.Encyclopedia: menu.SelectEncyclopedia(); break;
+                case Dest.Editor: classicThisVisit = true; menu.SelectMissionEditor(); break;
+                case Dest.Settings: classicThisVisit = true; menu.SelectSettings(); break;
+                case Dest.Workshop: classicThisVisit = true; menu.SelectWorkshop(); break;
+                case Dest.Classic: classicThisVisit = true; break;
+            }
+        }
+
+        // ---------- the world ----------
+
+        private static void HideGameUi()
+        {
+            var ui = SceneSingleton<GameplayUI>.i;
+            if (ui != null)
+            {
+                if (ui.enabled) ui.enabled = false; // its Update opens the pause menu on Esc
+                if (ui.menuCanvas != null && ui.menuCanvas.enabled) ui.menuCanvas.enabled = false;
+                if (ui.gameplayCanvas != null && ui.gameplayCanvas.enabled) ui.gameplayCanvas.enabled = false;
+            }
+            FlightHud.EnableCanvas(enable: false);
+            if (DynamicMap.mapMaximized) SceneSingleton<DynamicMap>.i?.Minimize();
+            if (!Cursor.visible) CursorManager.SetFlag(CursorFlags.GameMenu, value: true);
+        }
+
+        /// <summary>Slow circle around a carrier, placed after the game's camera each frame.</summary>
+        private static void DriveCamera()
+        {
+            var cam = SceneSingleton<CameraStateManager>.i;
+            if (cam == null) return;
+
+            if (carrier == null || carrier.disabled)
+            {
+                if (Time.frameCount - lastCarrierSearch < 30) return;
+                lastCarrierSearch = Time.frameCount;
+                carrier = UnitRegistry.allUnits.OfType<Ship>().FirstOrDefault(s => s != null && !s.disabled && s.GetAirbase() != null);
+                if (carrier == null) return;
+                Plugin.Log.LogInfo($"Main menu world: camera on {carrier.definition?.unitName ?? carrier.name}");
+                cam.FocusPosition(carrier.transform.position, null, 200f); // free camera, unparented, no unit to follow
+                if (cameraSince < 0f) cameraSince = Time.unscaledTime;
+            }
+
+            float size = Mathf.Max(carrier.maxRadius, 60f);
+            float radius = size * 2.4f, height = size * 0.55f;
+            orbit = (orbit + Time.unscaledDeltaTime * 2.5f) % 360f;
+            Vector3 center = carrier.transform.position + Vector3.up * (size * 0.12f);
+            Vector3 pos = center + Quaternion.Euler(0f, orbit, 0f) * (Vector3.back * radius) + Vector3.up * height;
+            cam.transform.SetPositionAndRotation(pos, Quaternion.LookRotation(center - pos, Vector3.up));
+            cam.mainCamera.fieldOfView = 45f;
+        }
+
+        // ---------- settings, over the world ----------
+
+        private static GameObject settingsCanvas, settings;
+
+        /// <summary>The game's settings menu on our own canvas, the world still running behind it.</summary>
+        private static void OpenSettings()
+        {
+            if (settings != null || GameAssets.i == null || GameAssets.i.settingsMenu == null) { Leave(Dest.Settings); return; }
+            if (settingsCanvas == null) settingsCanvas = MenuKit.Canvas("NOWT.MenuWorldSettings", 150);
+            settingsCanvas.SetActive(true);
+            settings = UnityEngine.Object.Instantiate(GameAssets.i.settingsMenu, settingsCanvas.transform);
+        }
+
+        // ---------- placeholder menu ----------
+
+        private static GUIStyle title, button;
+
+        public static void OnGUI()
+        {
+            if (phase != Phase.InWorld || failed || settings != null || WantsCurtain) return;
+            if (title == null)
+            {
+                title = new GUIStyle(GUI.skin.label) { fontSize = 44, fontStyle = FontStyle.Bold };
+                title.normal.textColor = Color.white;
+                button = new GUIStyle(GUI.skin.button) { fontSize = 20, alignment = TextAnchor.MiddleLeft };
+                button.padding.left = 18;
+            }
+
+            float s = Screen.height / 1080f;
+            var m = GUI.matrix;
+            GUI.matrix = Matrix4x4.Scale(new Vector3(s, s, 1f));
+            float x = 80f, y = 300f, w = 320f, h = 46f, gap = 8f;
+            GUI.Label(new Rect(x, y - 90f, 800f, 70f), "NUCLEAR OPTION", title);
+            if (GUI.Button(new Rect(x, y, w, h), "Missions", button)) Leave(Dest.Missions); y += h + gap;
+            if (GUI.Button(new Rect(x, y, w, h), "Multiplayer", button)) Leave(Dest.Multiplayer); y += h + gap;
+            if (GUI.Button(new Rect(x, y, w, h), "Mission Editor", button)) Leave(Dest.Editor); y += h + gap;
+            if (GUI.Button(new Rect(x, y, w, h), "Encyclopedia", button)) Leave(Dest.Encyclopedia); y += h + gap;
+            if (GUI.Button(new Rect(x, y, w, h), "Workshop", button)) Leave(Dest.Workshop); y += h + gap;
+            if (GUI.Button(new Rect(x, y, w, h), "Settings", button)) OpenSettings(); y += h + gap;
+            if (GUI.Button(new Rect(x, y, w, h), "Classic Menu", button)) Leave(Dest.Classic); y += h + gap;
+            if (GUI.Button(new Rect(x, y, w, h), "Quit", button)) Application.Quit();
+            GUI.matrix = m;
+        }
+    }
+
+    /// <summary>A disconnect notice on the game's main menu (failed join, kicked ...) keeps the classic menu so it can be read.</summary>
+    [HarmonyPatch(typeof(MainMenu), "Awake")]
+    internal static class MainMenuAwakePatch
+    {
+        private static void Prefix()
+        {
+            if (GameManager.disconnectInfo?.ShowReason ?? false) MainMenuWorld.KeepClassic();
+        }
+    }
+}

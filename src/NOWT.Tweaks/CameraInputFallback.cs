@@ -72,7 +72,7 @@ namespace NOWT.Tweaks
         {
             kind = Cam.None;
             if (!Plugin.Cfg.CameraMouseFallback.Value || DynamicMap.mapMaximized || Bridge.MouseAimLive()) return false;
-            if (GameManager.gameState == GameState.Editor) return false;
+            if (GameManager.gameState == GameState.Editor || NowtCore.MenuWorld) return false;
             kind = Current(out _);
             return kind != Cam.None && Unbound();
         }

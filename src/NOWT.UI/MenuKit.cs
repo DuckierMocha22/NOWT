@@ -1,0 +1,202 @@
+using System;
+using TMPro;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
+
+namespace NOWT.UI
+{
+    /// <summary>
+    /// Building blocks for the Style C menu screens (design canvas "NOWT Main Menu"): a 1920x1080 canvas,
+    /// boxes and labels placed by their top-left corner as in the design, and pointer targets. Controls are
+    /// not UnityEngine.UI.Button on purpose: NOWT-Tweaks' Esc handler clicks visible "Back" buttons, and these
+    /// screens handle Esc themselves.
+    /// </summary>
+    internal static class MenuKit
+    {
+        public static readonly Color Text = new Color32(0xF2, 0xF5, 0xF7, 255);
+        public static readonly Color Body = new Color32(0xDC, 0xE2, 0xE7, 255);
+        public static readonly Color Sub = new Color32(0xB8, 0xC3, 0xCC, 255);
+        public static readonly Color Dim = new Color32(0x8D, 0x99, 0xA3, 255);
+        public static readonly Color Amber = new Color32(0xFF, 0xB5, 0x47, 255);
+        public static readonly Color Orange = new Color32(0xFF, 0x7A, 0x45, 255);
+        public static readonly Color Blue = new Color32(0x6C, 0xB8, 0xFF, 255);
+        public static readonly Color Ink = new Color32(0x14, 0x11, 0x0A, 255);
+        public static readonly Color Panel = new Color(8 / 255f, 10 / 255f, 12 / 255f, 0.72f);
+        public static readonly Color Card = new Color(12 / 255f, 16 / 255f, 20 / 255f, 0.72f);
+        public static readonly Color CardStrong = new Color(20 / 255f, 24 / 255f, 28 / 255f, 0.92f);
+        public static readonly Color Line = new Color(1f, 1f, 1f, 0.16f);
+        public static readonly Color LineFaint = new Color(1f, 1f, 1f, 0.08f);
+        public static readonly Color KeyBg = new Color(242 / 255f, 245 / 255f, 247 / 255f, 0.08f);
+        public static readonly Color KeyEmpty = new Color(242 / 255f, 245 / 255f, 247 / 255f, 0.03f);
+        public static readonly Color KeyEdge = new Color(242 / 255f, 245 / 255f, 247 / 255f, 0.18f);
+        public static Color A(Color c, float a) { c.a = a; return c; }
+
+        public static GameObject Canvas(string name, int order)
+        {
+            var root = new GameObject(name);
+            UnityEngine.Object.DontDestroyOnLoad(root);
+            root.layer = 5;
+            var canvas = root.AddComponent<Canvas>();
+            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            canvas.sortingOrder = order;
+            var scaler = root.AddComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1920, 1080);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
+            scaler.matchWidthOrHeight = 0.5f;
+            root.AddComponent<AspectFit>();
+            root.AddComponent<GraphicRaycaster>();
+            return root;
+        }
+
+        /// <summary>Wider than 16:9 keeps the full 1080 height; narrower keeps the 1920 width (nothing is cut off).</summary>
+        internal sealed class AspectFit : MonoBehaviour
+        {
+            private CanvasScaler scaler;
+            private void Awake() { scaler = GetComponent<CanvasScaler>(); Fit(); }
+            private void LateUpdate() => Fit();
+            private void Fit()
+            {
+                if (scaler == null) return;
+                float m = Screen.width >= Screen.height * (16f / 9f) - 1f ? 1f : 0f;
+                if (scaler.matchWidthOrHeight != m) scaler.matchWidthOrHeight = m;
+            }
+        }
+
+        public static RectTransform TL(Transform parent, string name, float x, float y, float w, float h)
+        {
+            Vector2 tl = new Vector2(0, 1);
+            return Ui.Place(Ui.Rect(name, parent), tl, tl, new Vector2(x, -y), new Vector2(w, h));
+        }
+
+        public static void Move(RectTransform rt, float x, float y, float w, float h)
+        {
+            rt.anchoredPosition = new Vector2(x, -y);
+            rt.sizeDelta = new Vector2(w, h);
+        }
+
+        public static Image Box(Transform parent, string name, float x, float y, float w, float h, Color c)
+        {
+            Image img = Ui.Image(parent, name, c);
+            Vector2 tl = new Vector2(0, 1);
+            Ui.Place(img.rectTransform, tl, tl, new Vector2(x, -y), new Vector2(w, h));
+            img.raycastTarget = false;
+            return img;
+        }
+
+        public static TextMeshProUGUI Label(Transform parent, string name, float size, Color c, float x, float y, float w, float h,
+            TextAlignmentOptions a = TextAlignmentOptions.MidlineLeft, bool bold = true)
+        {
+            var t = Ui.Label(parent, name, size, c, a, bold);
+            Vector2 tl = new Vector2(0, 1);
+            Ui.Place(t.rectTransform, tl, tl, new Vector2(x, -y), new Vector2(w, h));
+            return t;
+        }
+
+        /// <summary>A wrapping label (descriptions).</summary>
+        public static TextMeshProUGUI Para(Transform parent, string name, float size, Color c, float x, float y, float w, float h)
+        {
+            var t = Label(parent, name, size, c, x, y, w, h, TextAlignmentOptions.TopLeft, false);
+            t.enableWordWrapping = true;
+            t.overflowMode = TextOverflowModes.Overflow;
+            t.lineSpacing = -8f;
+            return t;
+        }
+
+        /// <summary>Height a wrapping label needs at width w.</summary>
+        public static float Height(TextMeshProUGUI t, string s, float w) => string.IsNullOrEmpty(s) ? 0f : t.GetPreferredValues(s, w, 0f).y;
+
+        public static Hit Hit(Graphic g, Action click)
+        {
+            g.raycastTarget = true;
+            var h = g.gameObject.AddComponent<Hit>();
+            h.click = click;
+            return h;
+        }
+
+        /// <summary>A 2-pixel frame drawn inside a rect (selection / listening / conflict outlines).</summary>
+        public static GameObject Frame(Transform parent, Color c, float w = 2f)
+        {
+            var go = Ui.Rect("frame", parent).gameObject;
+            Ui.Fill((RectTransform)go.transform);
+            Ui.Border((RectTransform)go.transform, c, w);
+            foreach (Graphic g in go.GetComponentsInChildren<Graphic>()) g.raycastTarget = false;
+            return go;
+        }
+
+        public static void Recolor(GameObject frame, Color c)
+        {
+            foreach (Image i in frame.GetComponentsInChildren<Image>(true)) i.color = c;
+        }
+
+        /// <summary>A one-line text field (search box).</summary>
+        public static TMP_InputField Field(Transform parent, float x, float y, float w, float h, string placeholder)
+        {
+            Image bg = Box(parent, "Field", x, y, w, h, Card);
+            bg.raycastTarget = true;
+            RectTransform area = Ui.Rect("Text Area", bg.transform);
+            Ui.Fill(area, 40, 4, 12, 4);
+            area.gameObject.AddComponent<RectMask2D>();
+            var ph = Ui.Label(area, "Placeholder", 19, Dim, TextAlignmentOptions.MidlineLeft, true);
+            Ui.Fill(ph.rectTransform);
+            ph.text = placeholder;
+            var txt = Ui.Label(area, "Text", 19, Text, TextAlignmentOptions.MidlineLeft, true);
+            Ui.Fill(txt.rectTransform);
+            txt.overflowMode = TextOverflowModes.Overflow;
+            var f = bg.gameObject.AddComponent<TMP_InputField>();
+            f.textViewport = area;
+            f.textComponent = txt;
+            f.placeholder = ph;
+            f.fontAsset = Ui.Font;
+            f.pointSize = 19;
+            f.caretColor = Amber;
+            f.selectionColor = A(Amber, 0.35f);
+            f.lineType = TMP_InputField.LineType.SingleLine;
+            return f;
+        }
+    }
+
+    /// <summary>Hover, click and drag for any control on the menu screens.</summary>
+    internal class Hit : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler, IPointerDownHandler, IDragHandler
+    {
+        public bool hover;
+        public Action click;
+        public Action<PointerEventData> drag; // also called on pointer down
+        public void OnPointerEnter(PointerEventData e) => hover = true;
+        public void OnPointerExit(PointerEventData e) => hover = false;
+        public void OnPointerClick(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) click?.Invoke(); }
+        public void OnPointerDown(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) drag?.Invoke(e); }
+        public void OnDrag(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) drag?.Invoke(e); }
+        private void OnDisable() => hover = false;
+    }
+
+    /// <summary>Full-screen shade, darker on the left where the menus sit (the 3D world shows through on the right).</summary>
+    internal class SideShade : MaskableGraphic
+    {
+        public float left = 0.92f, mid = 0.8f, right = 0.55f, midAt = 0.73f;
+
+        protected override void OnPopulateMesh(VertexHelper vh)
+        {
+            vh.Clear();
+            Rect r = rectTransform.rect;
+            var c = new Color32(8, 10, 12, 255);
+            float xm = r.xMin + r.width * midAt;
+            Quad(vh, r.xMin, xm, r.yMin, r.yMax, c, left, mid);
+            Quad(vh, xm, r.xMax, r.yMin, r.yMax, c, mid, right);
+        }
+
+        private static void Quad(VertexHelper vh, float x0, float x1, float y0, float y1, Color32 c, float a0, float a1)
+        {
+            int i = vh.currentVertCount;
+            Color32 c0 = c, c1 = c;
+            c0.a = (byte)(a0 * 255); c1.a = (byte)(a1 * 255);
+            vh.AddVert(new Vector3(x0, y0), c0, Vector2.zero);
+            vh.AddVert(new Vector3(x0, y1), c0, Vector2.zero);
+            vh.AddVert(new Vector3(x1, y1), c1, Vector2.zero);
+            vh.AddVert(new Vector3(x1, y0), c1, Vector2.zero);
+            vh.AddTriangle(i, i + 1, i + 2);
+            vh.AddTriangle(i, i + 2, i + 3);
+        }
+    }
+}

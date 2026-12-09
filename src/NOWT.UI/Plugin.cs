@@ -20,6 +20,7 @@ namespace NOWT.UI
         public const string Name = "NOWT-UI";
 
         internal static ManualLogSource Log;
+        internal static Plugin Instance;
         internal static Settings Cfg;
 
         internal static bool AllowedHere() => NowtCore.AllowedHere();
@@ -27,6 +28,7 @@ namespace NOWT.UI
         private void Awake()
         {
             Log = Logger;
+            Instance = this;
             var upd = ConfigUpdater.Begin(Config, Name); // before binding: binding rewrites the file
             Cfg = new Settings(Config);
             upd.Finish();
@@ -47,6 +49,10 @@ namespace NOWT.UI
             Hooks.OnLateUpdate("HUD", 100, HudRoot.LateUpdate);
             Hooks.OnLateUpdate("Spawn screen", 110, SpawnScreen.LateUpdate);
             Hooks.OnLateUpdate("Hangar screen", 115, HangarScreen.LateUpdate);
+            Hooks.OnLateUpdate("Main menu world", 120, MainMenuWorld.LateUpdate); // after the game's camera: it places the view
+            Hooks.OnGUI("Main menu world", 0, MainMenuWorld.OnGUI);
+            Hooks.OnLateUpdate("Settings screen", 125, SettingsScreen.LateUpdate);
+            Hooks.OnLateUpdate("Boot curtain", 130, BootCurtain.LateUpdate); // after the menu world has moved on this frame
 
             Log.LogInfo($"{Name} {NowtCore.Version} loaded.");
         }
@@ -61,7 +67,7 @@ namespace NOWT.UI
         private static void HotkeysTick()
         {
             var cfg = Cfg;
-            if (Input.GetKeyDown(KeyCode.F9)) CornerDump.Run();
+            if (cfg.HudDumpKey.Value != KeyCode.None && Input.GetKeyDown(cfg.HudDumpKey.Value) && !SettingsScreen.IsOpen) CornerDump.Run();
             if (cfg.ObjectiveMarkersKey.Value != KeyCode.None && Input.GetKeyDown(cfg.ObjectiveMarkersKey.Value)
                 && !Cursor.visible && (GameManager.gameState == GameState.SinglePlayer || GameManager.gameState == GameState.Multiplayer))
             {

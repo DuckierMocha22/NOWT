@@ -10,10 +10,20 @@ namespace NOWT.UI
         public ConfigEntry<bool> HudTargetCam, HudMoveMinimap, HudHideGameWeapons, HudHideGameFlight, HudHideBackdrops, HudMoveDamage, HudDamageAlwaysOn,
             HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudGameMessages, HudHeli, HudLaserSight, HudBombSight;
         public ConfigEntry<float> MissileRadarRange, MinimapZoom;
-        public ConfigEntry<KeyCode> MinimapZoomKey, ObjectiveMarkersKey;
+        public ConfigEntry<KeyCode> MinimapZoomKey, ObjectiveMarkersKey, HudDumpKey;
+        public ConfigEntry<bool> MainMenuWorld, ControlsScreen;
+        public ConfigEntry<string> MainMenuMission;
 
         public Settings(ConfigFile cfg)
         {
+            const string m = "2. Main Menu";
+            MainMenuWorld = cfg.Bind(m, "3D World Background", true,
+                "Experimental. The main menu runs a mission in the background (offline, nobody flies) and shows the menu over it, the camera circling a carrier. Off: the game's own main menu.");
+            ControlsScreen = cfg.Bind(m, "Controls Screen", true,
+                "Style C Controls and Key Bindings screens in place of the game's Controls tab (main menu and pause menu). They set the game's own options and key bindings and NOWT's. Off: the game's Controls tab.");
+            MainMenuMission = cfg.Bind(m, "Background Mission", "Carrier Duel",
+                "Built-in mission loaded behind the main menu (its name as the mission list shows it).");
+
             const string h = "1. HUD";
             ShowObjectiveMarkers = cfg.Bind(h, "Show Objective Markers", true,
                 "In-world objective, waypoint and airbase/taxi markers. The toggle key flips this in game; the minimap keeps showing objectives either way.");
@@ -21,6 +31,7 @@ namespace NOWT.UI
             HudMinimapV2 = cfg.Bind(h, "New Minimap", true,
                 "Style C minimap drawn by the mod: heading-up, map picture darkened, HUD-coloured icons (blue friendly, orange enemy; chevron aircraft, square ground, triangle radar/SAM), airbases, objectives, lock brackets, camera wedge. Off: the game's minimap moved into a frame.");
             MinimapZoom = cfg.Bind(h, "Minimap Zoom", 4f, "Width of the new minimap in km (2, 4, 8 or 16). The zoom key cycles it.");
+            HudDumpKey = cfg.Bind(h, "HUD Debug Dump Key", KeyCode.F9, "Writes a HUD debug dump to the log. None = no key.");
             MinimapZoomKey = cfg.Bind(h, "Minimap Zoom Key", KeyCode.N, "Cycles the new minimap's zoom 2 / 4 / 8 / 16 km. None = no key.");
             SpawnScreen = cfg.Bind(h, "Spawn Screen", true,
                 "On the spawn map (big map, no aircraft): a Style C list of your side's airbases on the left (click one to slide the map to it and select it if it has a free hangar) and the mod's kill feed in place of the game's.");

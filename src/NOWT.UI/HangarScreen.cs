@@ -153,6 +153,7 @@ namespace NOWT.UI
             if (failed) return;
             try
             {
+                FitAspect();
                 if (!ShouldShow())
                 {
                     if (Visible) Hide();
@@ -575,7 +576,8 @@ namespace NOWT.UI
             float h = ListHeadH + 8f + shown * OptH;
             Slot s = slots[openSlot];
             float cx = SlotsX + s.rt.anchoredPosition.x + s.rt.sizeDelta.x / 2f;
-            float left = Mathf.Clamp(cx - ListW / 2f, 8f, 1920f - ListW - 8f);
+            float canvasW = Mathf.Max(1920f, ((RectTransform)root.transform).rect.width);
+            float left = Mathf.Clamp(cx - ListW / 2f, 8f, canvasW - ListW - 8f);
             listRoot.anchoredPosition = new Vector2(left, -(SlotsY - 10f - h));
             listRoot.sizeDelta = new Vector2(ListW, h);
 
@@ -701,6 +703,17 @@ namespace NOWT.UI
             return b;
         }
 
+        private static CanvasScaler scaler;
+        private static RectTransform rightCol, centerCol;
+
+        /// <summary>Wider than 16:9 keeps the full 1080 height (scale by height); narrower keeps the 1920 width.</summary>
+        private static void FitAspect()
+        {
+            if (scaler == null) return;
+            float m = Screen.width >= Screen.height * (16f / 9f) - 1f ? 1f : 0f;
+            if (scaler.matchWidthOrHeight != m) scaler.matchWidthOrHeight = m;
+        }
+
         private static void Build()
         {
             root = new GameObject("NOWT.HangarScreen");
@@ -709,28 +722,38 @@ namespace NOWT.UI
             var canvas = root.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 100;
-            var scaler = root.AddComponent<CanvasScaler>();
+            scaler = root.AddComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1920, 1080);
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            FitAspect();
             root.AddComponent<GraphicRaycaster>();
             Transform t = root.transform;
 
+            // The layout is drawn for 1920x1080. Wider screens: the left column stays on the left edge, the right
+            // column moves with the right edge and the title stays centred (1920-wide frames anchored there).
+            rightCol = Ui.Place(Ui.Rect("Right", t), new Vector2(1, 1), new Vector2(1, 1), Vector2.zero, new Vector2(1920, 1080));
+            centerCol = Ui.Place(Ui.Rect("Centre", t), new Vector2(0.5f, 1), new Vector2(0.5f, 1), Vector2.zero, new Vector2(1920, 1080));
+
             // bottom fade over the 3D hangar so the loadout row reads
             var shade = TL(t, "BottomShade", 0, 640, 1920, 440).gameObject.AddComponent<FadeRect>();
+            shade.rectTransform.anchorMin = new Vector2(0, 0);
+            shade.rectTransform.anchorMax = new Vector2(1, 0);
+            shade.rectTransform.pivot = new Vector2(0, 0);
+            shade.rectTransform.offsetMin = Vector2.zero;
+            shade.rectTransform.offsetMax = new Vector2(0, 440);
             shade.color = new Color(18 / 255f, 22 / 255f, 26 / 255f, 0.85f);
             shade.FromBottom = true;
             shade.SolidFrac = 0.35f;
             shade.raycastTarget = false;
 
             BuildTopLeft(t);
-            BuildTitle(t);
+            BuildTitle(centerCol);
             BuildRoster(t);
             BuildAbout(t);
-            BuildFaction(t);
-            BuildStats(t);
-            BuildAcquire(t);
+            BuildFaction(rightCol);
+            BuildStats(rightCol);
+            BuildAcquire(rightCol);
             BuildLoadout(t);
             BuildFly(t);
             BuildList(t);
@@ -968,7 +991,7 @@ namespace NOWT.UI
 
         private static void BuildFly(Transform t)
         {
-            flyBtn = MakeBtn(t, "Fly", 1706, 976, 190, 80, Ui.Amber, Ui.AmberLight, new Color(1, 1, 1, 0.10f), () =>
+            flyBtn = MakeBtn(rightCol, "Fly", 1706, 976, 190, 80, Ui.Amber, Ui.AmberLight, new Color(1, 1, 1, 0.10f), () =>
             {
                 CloseList();
                 Press(F<Button>(menu, "flyButton"));

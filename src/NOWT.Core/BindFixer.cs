@@ -56,6 +56,18 @@ namespace NOWT
             Restore();
         }
 
+        /// <summary>True if a NOWT module uses this key now and Fix Bind Conflicts frees it from game actions while flying.</summary>
+        public static bool Frees(KeyCode key)
+        {
+            if (!NowtCore.Cfg.FixBindConflicts.Value || key == KeyCode.None) return false;
+            foreach (Claim c in claims)
+            {
+                try { foreach (KeyCode k in c.Keys()) if (k == key) return true; }
+                catch { /* a module's settings are mid-change */ }
+            }
+            return false;
+        }
+
         /// <summary>Called while the player is flying; does the work once per session.</summary>
         public static void Apply()
         {
