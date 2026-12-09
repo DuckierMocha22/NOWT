@@ -119,6 +119,7 @@ namespace NOWT.UI
             {
                 case Phase.Idle:
                     NowtCore.MenuWorld = false;
+                    if (inMainMenu) WatchPopup();
                     if (!inMainMenu || !MenuReady()) return;
                     if (pending != Dest.None) { RunPending(); return; }
                     if (classicThisVisit || !Plugin.Cfg.MainMenuWorld.Value) return;
@@ -217,7 +218,7 @@ namespace NOWT.UI
         }
 
         /// <summary>The menu screen is up: in the world, nothing over it.</summary>
-        internal static bool MenuVisible => WorldShown && settings == null && !MissionsScreen.IsOpen;
+        internal static bool MenuVisible => WorldShown && settings == null && !MissionsScreen.IsOpen && !WorkshopScreen.IsOpen;
 
         /// <summary>The world is up with nothing loading over it: menu screens can draw.</summary>
         internal static bool WorldShown => phase == Phase.InWorld && !failed && !WantsCurtain;
@@ -253,19 +254,77 @@ namespace NOWT.UI
                 case Dest.MissionCustomize: menu.SelectMissions(); break; // MissionsScreen picks the mission in the game's picker
                 case Dest.Multiplayer: classicThisVisit = true; menu.SelectMultiplayer(); break; // stays here if Steam is down
                 case Dest.Encyclopedia: menu.SelectEncyclopedia(); break;
-                case Dest.Editor: classicThisVisit = true; menu.SelectMissionEditor(); break;
-                case Dest.Settings: classicThisVisit = true; menu.SelectSettings(); break;
-                case Dest.Workshop: classicThisVisit = true; menu.SelectWorkshop(); break;
+                case Dest.Editor:
+                    classicThisVisit = true;
+                    menu.SelectMissionEditor();
+                    Watch(Traverse.Create(menu).Field("openMissionEditorMenu").GetValue<Component>()?.gameObject, backdrop: true);
+                    break;
+                case Dest.Settings: classicThisVisit = true; WatchNewOverlay(menu, menu.SelectSettings); break;
+                case Dest.Workshop: classicThisVisit = true; WatchNewOverlay(menu, menu.SelectWorkshop); break;
                 case Dest.Classic: classicThisVisit = true; break;
                 case Dest.ControlChanges: classicThisVisit = true; ShowPanel(menu, "controlChangesPanel"); break;
                 case Dest.Roadmap: classicThisVisit = true; ShowPanel(menu, "roadmapPanel"); break;
             }
         }
 
+        // ---------- the game's popups on its own main menu: back to the world when they close ----------
+
+        private static GameObject watched, backdrop;
+        private static bool watching;
+
+        /// <summary>One of the game's main menu popups is up (it only exists in that scene): when it closes, the world comes back.</summary>
+        private static void Watch(GameObject popup, bool backdrop)
+        {
+            if (popup == null) { Plugin.Log.LogWarning("Main menu world: the game's popup was not found, staying on its menu"); return; }
+            watched = popup;
+            watching = true;
+            if (backdrop) AddBackdrop(popup);
+        }
+
+        /// <summary>Settings and Workshop are instantiated into the menu's overlay layer: watch the new child.</summary>
+        private static void WatchNewOverlay(MainMenu menu, Action open)
+        {
+            Transform layer = Traverse.Create(menu).Field("overlayMenuLayer").GetValue<Transform>();
+            int before = layer != null ? layer.childCount : 0;
+            open();
+            Watch(layer != null && layer.childCount > before ? layer.GetChild(layer.childCount - 1).gameObject : null, backdrop: false);
+        }
+
+        /// <summary>A dark backdrop just under the popup, inside its own canvas: the old menu doesn't show or take clicks around it.</summary>
+        private static void AddBackdrop(GameObject popup)
+        {
+            try
+            {
+                Transform parent = popup.transform.parent;
+                if (parent == null) return;
+                var img = Ui.Image(parent, "NOWT.PopupBackdrop", new Color(8 / 255f, 10 / 255f, 12 / 255f, 0.92f));
+                RectTransform rt = img.rectTransform;
+                rt.anchorMin = Vector2.zero; rt.anchorMax = Vector2.one;
+                rt.offsetMin = new Vector2(-4000, -4000); rt.offsetMax = new Vector2(4000, 4000);
+                img.raycastTarget = true;
+                img.transform.SetSiblingIndex(popup.transform.GetSiblingIndex());
+                backdrop = img.gameObject;
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"Main menu world: popup backdrop: {e.Message}"); }
+        }
+
+        private static void WatchPopup()
+        {
+            if (!watching) return;
+            if (watched != null && watched.activeInHierarchy) return;
+            watching = false;
+            watched = null;
+            if (backdrop != null) UnityEngine.Object.Destroy(backdrop);
+            backdrop = null;
+            if (NetworkActive()) return; // the popup started something (the editor): the game takes it from here
+            Plugin.Log.LogInfo("Main menu world: the game's popup closed, back to the NOWT menu");
+            classicThisVisit = false;
+        }
+
         private static void ShowPanel(MainMenu menu, string field)
         {
             GameObject panel = Traverse.Create(menu).Field(field).GetValue<GameObject>();
-            if (panel != null) panel.SetActive(true);
+            if (panel != null) { panel.SetActive(true); Watch(panel, backdrop: true); }
             else Plugin.Log.LogWarning($"Main menu world: no {field} on the game's menu");
         }
 

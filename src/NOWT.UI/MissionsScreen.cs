@@ -934,9 +934,9 @@ namespace NOWT.UI
         }
 
         /// <summary>Names and errors come from files: show them as written, not as rich text.</summary>
-        private static string Esc(string s) => string.IsNullOrEmpty(s) ? s ?? "" : "<noparse>" + s.Replace("</noparse>", "") + "</noparse>";
+        internal static string Esc(string s) => string.IsNullOrEmpty(s) ? s ?? "" : "<noparse>" + s.Replace("</noparse>", "") + "</noparse>";
 
-        private static float Hint(Transform parent, float x, float y, string key, string what)
+        internal static float Hint(Transform parent, float x, float y, string key, string what)
         {
             var probe = MenuKit.Label(parent, "Key", 12, MenuKit.Text, 0, 0, 10, 18, TextAlignmentOptions.Center);
             float kw = probe.GetPreferredValues(key).x + 12;
@@ -948,7 +948,7 @@ namespace NOWT.UI
             return x + kw + 8 + l.GetPreferredValues(l.text).x;
         }
 
-        private static bool Has(string chars)
+        internal static bool Has(string chars)
         {
             TMP_FontAsset f = Ui.Font;
             if (f == null) return false;
@@ -957,7 +957,7 @@ namespace NOWT.UI
         }
 
         /// <summary>A chevron of two bars centred at (cx, cy) in the parent's top-left space.</summary>
-        private static RectTransform Chevron(Transform parent, float cx, float cy, Color c, bool left, float scale = 1f)
+        internal static RectTransform Chevron(Transform parent, float cx, float cy, Color c, bool left, float scale = 1f)
         {
             RectTransform box = MenuKit.TL(parent, "Chevron", cx - 8 * scale, cy - 8 * scale, 16 * scale, 16 * scale);
             for (int i = 0; i < 2; i++)

@@ -45,6 +45,7 @@ namespace NOWT.UI
         internal static string LinktreeUrl = "https://linktr.ee/shockfrontstudios";
         internal static string MerchUrl = "https://tr.ee/wuaapf";
         internal static Sprite Logo; // static: kept loaded after the main menu scene goes
+        internal static GameObject WorkshopPrefab; // the game's Workshop window, for Upload and Update
 
         private static GameObject root;
         private static bool failed, hidden;
@@ -123,7 +124,7 @@ namespace NOWT.UI
                 case Item.Multiplayer: MainMenuWorld.Go(MainMenuWorld.Dest.Multiplayer); break;
                 case Item.Editor: MainMenuWorld.Go(MainMenuWorld.Dest.Editor); break;
                 case Item.Encyclopedia: MainMenuWorld.Go(MainMenuWorld.Dest.Encyclopedia); break;
-                case Item.Workshop: MainMenuWorld.Go(MainMenuWorld.Dest.Workshop); break;
+                case Item.Workshop: WorkshopScreen.Open(); break;
                 case Item.Settings: MainMenuWorld.OpenSettings(); break;
             }
         }
@@ -399,6 +400,8 @@ namespace NOWT.UI
                 if (!string.IsNullOrEmpty(s = tr.Field("changelogURL").GetValue<string>())) MainMenuScreen.ChangelogUrl = s;
                 if (!string.IsNullOrEmpty(s = tr.Field("linktreeURL").GetValue<string>())) MainMenuScreen.LinktreeUrl = s;
                 if (!string.IsNullOrEmpty(s = tr.Field("merchStoreURL").GetValue<string>())) MainMenuScreen.MerchUrl = s;
+                GameObject wp = tr.Field("workshopPrefab").GetValue<GameObject>();
+                if (wp != null) MainMenuScreen.WorkshopPrefab = wp;
                 if (MainMenuScreen.Logo == null)
                 {
                     MainMenuScreen.Logo = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(x => x != null && x.name == "NewGameLogo2");
