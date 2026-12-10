@@ -254,7 +254,11 @@ namespace NOWT.MouseFlight
             // --- Blend ---
             float dP = Mathf.Lerp(dPrp, dPdir, WDirect);
             float dR = Mathf.Lerp(dRrp, dRdir, WDirect);
-            float dY = Mathf.Lerp(dYrp, dYdir, WDirect);
+            // The rudder keeps steering toward the mark further into the blend than the pitch does
+            // (sqrt of the flat weight): sideways moves are flown with the rudder while it can still
+            // help, instead of handing them all to the roll. Banked over in a roll-and-pull turn the
+            // mark sits above the nose in body terms, so the yaw error (and this) is small there.
+            float dY = Mathf.Lerp(dYrp, dYdir, Mathf.Sqrt(WDirect));
 
             // --- Level side turns ---
             // A mark moved sideways (level, or barely up) asks for a turn, not a climb. The pull only turns
