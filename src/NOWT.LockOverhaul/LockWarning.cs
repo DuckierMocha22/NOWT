@@ -21,6 +21,7 @@ namespace NOWT.LockOverhaul
         public static IList<Unit> Get(Aircraft me)
         {
             if (me == null || !Plugin.Cfg.RadarLockWarning.Value || !Plugin.AllowedHere()) return none;
+            if (ModCompat.CnoEvil.Active) return none; // its warnings come from what your sensors actually find
             if (me != scannedFor || Time.time >= nextScan) Scan(me);
             return locks;
         }

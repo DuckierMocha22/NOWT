@@ -127,7 +127,7 @@ namespace NOWT.UI
             ac = null;
             firstPerson = false;
             if (!Plugin.Cfg.NewHud.Value) return "turned off in settings";
-            if (UiPlusCompat.OwnsHud) return "UI Plus runs the HUD";
+            if (ModCompat.UiPlus.OwnsHud) return "UI Plus runs the HUD";
             if (!Plugin.AllowedHere()) return "multiplayer";
             if (DynamicMap.mapMaximized) return "big map open";
             if (GameplayUI.GameIsPaused) return "paused";

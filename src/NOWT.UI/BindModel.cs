@@ -30,9 +30,11 @@ namespace NOWT.UI
         public bool Shortcut; // KeyboardShortcut (main key + modifiers) rather than a plain KeyCode
         public bool Text;     // a text bind (InputBind): a key, a mouse button or a wheel direction
 
-        public static NowtKey Find(string guid, string section, string key)
+        public static NowtKey Find(string guid, string section, string key) => Of(NowtCfg.Find(guid, section, key));
+
+        /// <summary>Any mod's key setting (ours or another mod's), or null if it isn't a key.</summary>
+        public static NowtKey Of(ConfigEntryBase e)
         {
-            ConfigEntryBase e = NowtCfg.Find(guid, section, key);
             if (e == null) return null;
             if (e.SettingType == typeof(KeyCode)) return new NowtKey { Entry = e };
             if (e.SettingType == typeof(KeyboardShortcut)) return new NowtKey { Entry = e, Shortcut = true };
@@ -92,9 +94,11 @@ namespace NOWT.UI
         // game
         public InputAction Action;
         public Pole Pole;
-        // NOWT
+        // a key held in a mod's cfg: NOWT's own, or another mod's (Mod = its name)
         public NowtKey Nowt;
-        public bool IsNowt => Nowt != null;
+        public string Mod;
+        public bool IsNowt => Nowt != null;       // a cfg key: one key, staged and written on Apply
+        public bool IsOurs => Nowt != null && Mod == null;
 
         public List<BindSlot> Slots = new List<BindSlot>();
     }
@@ -107,10 +111,12 @@ namespace NOWT.UI
     internal static class BindModel
     {
         public static readonly string[] Groups =
-            { "Flight", "Weapons & Targeting", "Aircraft Systems", "Camera", "Gameplay & Chat", "Mission Editor", "Debug", "NOWT" };
+            { "Flight", "Weapons & Targeting", "Aircraft Systems", "Camera", "Gameplay & Chat", "Mission Editor", "Debug", "NOWT", OtherMods };
+        public const string OtherMods = "Other mods";
         public static readonly string[] GroupNotes =
             { "Stick, rudder and throttle", "Fire, lock and countermeasures", "Gear, radar, lights and engine", "Views and the free camera",
-              "Map, pause, chat and votes", "Only in the mission editor", "Developer overlays", "Keys added by the mod" };
+              "Map, pause, chat and votes", "Only in the mission editor", "Developer overlays", "Keys added by the mod",
+              "Keys of other installed mods (read straight from the keyboard)" };
 
         // (Rewired action name, pole) -> label, group, flags (h hold, f free camera, c chat box, e editor)
         private static readonly Dictionary<string, (string label, int group, string flags)> Known = new Dictionary<string, (string, int, string)>
@@ -213,7 +219,31 @@ namespace NOWT.UI
             AddNowt(NowtCfg.MouseFlight, "6. Advanced", "Telemetry Key", "Record flight telemetry", false);
             AddNowt(NowtCfg.MouseFlight, "6. Advanced", "Debug Overlay Key", "Flight debug overlay", false);
 
+            // other mods' keys (ModCompat), so their clashes with ours and the game's show and can be fixed here
+            foreach (var (mod, entry) in ModCompat.OtherModKeys())
+            {
+                NowtKey k = NowtKey.Of(entry);
+                if (k != null) Rows.Add(new BindRow { Nowt = k, Mod = mod, Label = $"{mod}: {Pretty(entry.Definition.Key)}", Group = OtherMods });
+            }
+
             Refresh();
+        }
+
+        /// <summary>"Program2Key" -> "Program 2", "ToggleHUDKey" -> "Toggle HUD": a cfg key name made readable.</summary>
+        private static string Pretty(string key)
+        {
+            string s = key ?? "";
+            if (s.EndsWith("Key") && s.Length > 3) s = s.Substring(0, s.Length - 3);
+            var sb = new System.Text.StringBuilder();
+            for (int i = 0; i < s.Length; i++)
+            {
+                char c = s[i], p = i > 0 ? s[i - 1] : ' ';
+                bool upperStart = char.IsUpper(c) && i > 0 && (char.IsLower(p) || (i + 1 < s.Length && char.IsLower(s[i + 1]) && char.IsUpper(p)));
+                bool digitStart = char.IsDigit(c) && i > 0 && !char.IsDigit(p);
+                if ((upperStart || digitStart) && p != ' ' && p != '_') sb.Append(' ');
+                sb.Append(c == '_' ? ' ' : c);
+            }
+            return sb.ToString().Trim();
         }
 
         private static string GroupFor(InputAction a)

@@ -35,11 +35,11 @@ namespace NOWT.LockOverhaul
 
             const string r = "2. Radar";
             RadarLocks = cfg.Bind(r, "Radar Missile Locks", true,
-                "Radar missiles need a lock too: select a target, press Fire while it is inside the radar circle to lock it, and Fire again once locked. Off = the game's normal firing for radar missiles.");
+                "Radar missiles need a lock too: select a target, press Fire while it is inside the radar circle to lock it, and Fire again once locked. Off = the game's normal firing for radar missiles. Off while CNO-EVIL is active (it handles radar).");
             RadarAngle = cfg.Bind(r, "Radar Circle Angle", 12f,
                 new ConfigDescription("How wide the radar missile's circle is, in degrees from the nose to its edge.", new AcceptableValueRange<float>(2f, 30f)));
             RadarLockWarning = cfg.Bind(r, "Radar Lock Warning", true,
-                "Show enemy radar missile locks on you on the missile radar (NOWT-UI): a pulsing orange strobe toward each plane that has you locked.");
+                "Show enemy radar missile locks on you on the missile radar (NOWT-UI): a pulsing orange strobe toward each plane that has you locked. Off while CNO-EVIL is active (it handles radar).");
         }
     }
 }

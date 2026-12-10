@@ -13,7 +13,7 @@ namespace NOWT.UI
     /// </summary>
     [BepInPlugin(Guid, Name, NowtCore.Version)]
     [BepInDependency(NowtCore.Guid)]
-    [BepInDependency(UiPlusCompat.Guid, BepInDependency.DependencyFlags.SoftDependency)] // load after UI Plus when present
+    [BepInDependency(ModCompat.UiPlus.Guid, BepInDependency.DependencyFlags.SoftDependency)] // load after UI Plus when present
     public class Plugin : BaseUnityPlugin
     {
         public const string Guid = "nowt.ui";

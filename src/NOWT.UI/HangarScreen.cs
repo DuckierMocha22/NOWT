@@ -20,7 +20,7 @@ namespace NOWT.UI
     /// rules. Texts (value, payload, weights, P/W, RCS, funds...) are read from the game's own labels.
     /// The game's pop-ups (donate panel, no-hangars notice, reserve notice) stay visible.
     /// </summary>
-    internal static class HangarScreen
+    internal static partial class HangarScreen
     {
         internal static AircraftSelectionMenu menu;
         private static float nextFlyCheck;
@@ -68,7 +68,8 @@ namespace NOWT.UI
 
         private static TextMeshProUGUI callsign, rankChipText, funds, spawnName, title, about, factionName, escState;
         private static Image rankChip, escFill, escMarker, escChip;
-        private static RectTransform rosterCard, aboutBox, statsCard, escBar;
+        private static RectTransform rosterCard, aboutBox, statsCard, escBar, statsLower, acquireCard;
+        private static float statsLowerY, statsBaseH;
         private static readonly TextMeshProUGUI[] factionVals = new TextMeshProUGUI[3];
         private static TextMeshProUGUI valueVal, payloadVal, fuelPct, fuelKg, totalVal, pwLabel, pwVal, rcsVal;
         private static Image fuelFill, fuelThumb;
@@ -135,16 +136,18 @@ namespace NOWT.UI
             public void OnPointerClick(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) click?.Invoke(); }
         }
 
-        /// <summary>Fuel slider: drag anywhere on the track sets the game's own fuel slider.</summary>
-        private class FuelDrag : MonoBehaviour, IPointerDownHandler, IDragHandler
+        /// <summary>A slider track (fuel, countermeasures): drag anywhere on it to set 0..1 along it.</summary>
+        private class TrackDrag : MonoBehaviour, IPointerDownHandler, IDragHandler
         {
+            public RectTransform track;
+            public Action<float> set;
             public void OnPointerDown(PointerEventData e) => Set(e);
             public void OnDrag(PointerEventData e) => Set(e);
             private void Set(PointerEventData e)
             {
-                if (!RectTransformUtility.ScreenPointToLocalPointInRectangle(fuelTrack, e.position, e.pressEventCamera, out Vector2 p)) return;
-                Rect r = fuelTrack.rect;
-                SetFuel(Mathf.Clamp01((p.x - r.xMin) / r.width));
+                if (track == null || !RectTransformUtility.ScreenPointToLocalPointInRectangle(track, e.position, e.pressEventCamera, out Vector2 p)) return;
+                Rect r = track.rect;
+                set?.Invoke(Mathf.Clamp01((p.x - r.xMin) / r.width));
             }
         }
 
@@ -178,7 +181,7 @@ namespace NOWT.UI
         private static bool ShouldShow()
         {
             if (!Plugin.Cfg.HangarScreen.Value || !Plugin.Cfg.NewHud.Value) return false;
-            if (UiPlusCompat.OwnsHud || !Plugin.AllowedHere()) return false;
+            if (ModCompat.UiPlus.OwnsHud || !Plugin.AllowedHere()) return false;
             if (menu == null || !menu.isActiveAndEnabled || GameplayUI.GameIsPaused) return false;
             return CameraStateManager.cameraMode == CameraMode.selection;
         }
@@ -333,6 +336,7 @@ namespace NOWT.UI
             float f = slider != null ? Mathf.InverseLerp(slider.minValue, slider.maxValue, slider.value) : 0f;
             fuelFill.rectTransform.sizeDelta = new Vector2(fuelTrack.rect.width * f, 6f);
             fuelThumb.rectTransform.anchoredPosition = new Vector2(fuelTrack.rect.width * f, 0f);
+            LayoutStats(DrawCountermeasures(loadout));
 
             // buy / sell / requisition
             if (selected != null)
@@ -909,7 +913,7 @@ namespace NOWT.UI
 
         private static void BuildStats(Transform t)
         {
-            Image card = Box(t, "Stats", RightX, 236, ColW, 262, Panel);
+            Image card = Box(t, "Stats", RightX, StatsY, ColW, 262, Panel);
             statsCard = card.rectTransform;
             float y = 12;
             valueVal = StatRow(statsCard, "VALUE", ref y);
@@ -923,8 +927,10 @@ namespace NOWT.UI
             RectTransform hitArea = TL(statsCard, "FuelHit", 14, y, ColW - 28, 20);
             var hitImg = hitArea.gameObject.AddComponent<Image>();
             hitImg.color = Color.clear;
-            hitArea.gameObject.AddComponent<FuelDrag>();
             fuelTrack = TL(hitArea, "Track", 0, 7, ColW - 28, 6);
+            var fuelDrag = hitArea.gameObject.AddComponent<TrackDrag>();
+            fuelDrag.track = fuelTrack;
+            fuelDrag.set = SetFuel;
             fuelTrack.gameObject.AddComponent<Image>().color = new Color(1, 1, 1, 0.16f);
             fuelTrack.GetComponent<Image>().raycastTarget = false;
             fuelFill = Box(fuelTrack, "Fill", 0, 0, 0, 6, Blue);
@@ -932,10 +938,17 @@ namespace NOWT.UI
             Ui.Place(fuelThumb.rectTransform, new Vector2(0, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(12, 20));
             y += 30;
 
-            totalVal = StatRow(statsCard, "TOTAL", ref y);
-            pwVal = StatRow(statsCard, "P/W", ref y, out pwLabel);
-            rcsVal = StatRow(statsCard, "RCS", ref y);
-            statsCard.sizeDelta = new Vector2(ColW, y + 8);
+            BuildCountermeasures(statsCard, y); // CNO-EVIL's loadout sliders; hidden unless it is installed
+
+            // The rows under the countermeasures move down while those show.
+            statsLowerY = y;
+            statsLower = TL(statsCard, "Lower", 0, y, ColW, 90);
+            float ly = 0;
+            totalVal = StatRow(statsLower, "TOTAL", ref ly);
+            pwVal = StatRow(statsLower, "P/W", ref ly, out pwLabel);
+            rcsVal = StatRow(statsLower, "RCS", ref ly);
+            statsBaseH = y + ly + 8;
+            statsCard.sizeDelta = new Vector2(ColW, statsBaseH);
         }
 
         private static TextMeshProUGUI StatRow(RectTransform card, string label, ref float y) => StatRow(card, label, ref y, out _);
@@ -949,10 +962,25 @@ namespace NOWT.UI
             return v;
         }
 
+        private const float StatsY = 236f, AcquireY = 566f;
+
+        /// <summary>
+        /// Countermeasure rows (cmH tall, 0 = hidden) push the lower stat rows down and grow the card; the acquire
+        /// card then sits under it, else at its usual place.
+        /// </summary>
+        private static void LayoutStats(float cmH)
+        {
+            statsLower.anchoredPosition = new Vector2(0f, -(statsLowerY + cmH));
+            statsCard.sizeDelta = new Vector2(ColW, statsBaseH + cmH);
+            float ay = cmH > 0f ? Mathf.Max(AcquireY, StatsY + statsBaseH + cmH + 16f) : AcquireY;
+            acquireCard.anchoredPosition = new Vector2(RightX, -ay);
+        }
+
         private static void BuildAcquire(Transform t)
         {
-            Image card = Box(t, "Acquire", RightX, 566, ColW, 186, Panel);
+            Image card = Box(t, "Acquire", RightX, AcquireY, ColW, 186, Panel);
             RectTransform c = card.rectTransform;
+            acquireCard = c;
             Text(c, "Head", 10, Ui.CDim, TextAlignmentOptions.MidlineLeft, 14, 10, 160, 16).text = "<cspace=0.1em>THIS AIRFRAME</cspace>";
             ownedText = Text(c, "Owned", 11, Blue, TextAlignmentOptions.MidlineRight, 180, 10, ColW - 194, 16);
             var hoverBlue = new Color(108 / 255f, 184 / 255f, 1f, 0.3f);

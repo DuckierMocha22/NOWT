@@ -34,7 +34,7 @@ namespace NOWT.UI
             if (failed) return;
             try
             {
-                Active = Plugin.Cfg.NewHud.Value && !UiPlusCompat.OwnsHud && Plugin.AllowedHere();
+                Active = Plugin.Cfg.NewHud.Value && !ModCompat.UiPlus.OwnsHud && Plugin.AllowedHere();
                 bool show = Active && !GameplayUI.GameIsPaused && !DynamicMap.mapMaximized && !SpawnScreen.Visible && !HangarScreen.Visible;
                 if (Active && Plugin.Cfg.HudKillLog.Value) GameBox.MoveKillFeed();
 

@@ -15,6 +15,7 @@ namespace NOWT.LockOverhaul
     ///               target). Afterwards the seeker finds the target again, halfway to a lock.
     /// Radar missiles use the same machine, but lock only the target you have selected (if it is in the circle),
     /// ignore flares, and feel ground clutter by Doppler (a low target flying across your line of sight hides).
+    /// While CNO-EVIL is active it owns radar, so radar missiles fire the game's way (ModCompat.CnoEvil).
     /// While a handled missile is selected, the game only sees "Fire" on the frame a locked shot is released.
     /// </summary>
     internal static class Seeker
@@ -62,7 +63,7 @@ namespace NOWT.LockOverhaul
 
             Kind k = ws != null ? KindOf(ws.WeaponInfo) : Kind.Other;
             bool handled = Plugin.Cfg.Enabled.Value && Plugin.AllowedHere() && ac != null && !ac.disabled
-                && (k == Kind.IR || (k == Kind.Radar && Plugin.Cfg.RadarLocks.Value)) && cam != null && ac.cockpit != null;
+                && (k == Kind.IR || (k == Kind.Radar && Plugin.Cfg.RadarLocks.Value && !ModCompat.CnoEvil.Active)) && cam != null && ac.cockpit != null;
             if (!handled)
             {
                 if (state != State.Off) Reset(State.Off);

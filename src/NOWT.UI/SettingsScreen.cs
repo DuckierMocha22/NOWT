@@ -101,6 +101,7 @@ namespace NOWT.UI
 
         private sealed class KeyOpt : Opt
         {
+            public int Slot; // which of the row's keys (game binds have two)
             public override object Read() => null;
             public override object Default => null;
             public override void Write(object v) { }
@@ -172,7 +173,7 @@ namespace NOWT.UI
             }
             Opt K(string label, string desc)
             {
-                BindRow r = BindModel.Rows.FirstOrDefault(x => x.IsNowt && x.Label == label);
+                BindRow r = BindModel.Rows.FirstOrDefault(x => x.IsOurs && x.Label == label);
                 return r != null ? new KeyOpt { Row = r, Label = r.Label == "Mouse aim on / off" ? "Mouse aim on / off" : label, Desc = desc, Nowt = true, Kind = Kind.Key } : null;
             }
             void Add(string label, string note, params Opt[] opts)
@@ -222,7 +223,64 @@ namespace NOWT.UI
 
             Add("Head Tracking", "TrackIR and OpenTrack",
                 GB("UseTrackIR", false, "Use head tracker", "Move the cockpit view with your head.")); // the tracker type isn't on the game's menu
+
+            conflictsGroup = new Group { Label = "Conflicts", Note = "Keys that do more than one job" };
+            groups.Add(conflictsGroup);
+            FillConflicts();
         }
+
+        // ---------- Conflicts (Controls tab) ----------
+
+        /// <summary>
+        /// Every key that does more than one job, across the game's binds, NOWT's keys and other mods' keys
+        /// (BindModel, the same check as Key Bindings). One heading per key, then each bind on it with a key
+        /// button to move it. Refilled after every change, so a fixed conflict drops off the list.
+        /// </summary>
+        private static Group conflictsGroup;
+        private static int conflictKeys;
+
+        /// <summary>Open the Controls tab on Conflicts next time (the main menu's key clash card).</summary>
+        public static bool OpenOnConflicts;
+
+        private static void FillConflicts()
+        {
+            if (conflictsGroup == null) return;
+            conflictsGroup.Opts.Clear();
+            var byKey = new List<(BindSlot slot, List<(BindRow row, int i)> binds)>();
+            foreach (BindRow r in BindModel.Rows)
+                for (int i = 0; i < r.Slots.Count; i++)
+                {
+                    BindSlot sl = r.Slots[i];
+                    if (BindModel.Clashes(r, sl).Count == 0) continue;
+                    int at = byKey.FindIndex(x => x.slot.Id == sl.Id);
+                    if (at < 0) { byKey.Add((sl, new List<(BindRow, int)>())); at = byKey.Count - 1; }
+                    byKey[at].binds.Add((r, i));
+                }
+            conflictKeys = byKey.Count;
+            if (byKey.Count == 0)
+            {
+                conflictsGroup.Opts.Add(new ActOpt { Kind = Kind.Note, Desc = "No key conflicts: every key does one job. Keys that are only used in different places (flying, the free camera, the chat box, the mission editor) don't count." });
+                return;
+            }
+            conflictsGroup.Opts.Add(new ActOpt { Kind = Kind.Note, Desc = "Each of these keys does several jobs at once. Click a key and press a new one to move that job (Esc cancels), then Apply. Keep both on purpose from Edit Key Bindings." });
+            foreach (var (slot, binds) in byKey.OrderBy(x => x.slot.Text, StringComparer.OrdinalIgnoreCase))
+            {
+                conflictsGroup.Opts.Add(new ActOpt { Kind = Kind.Heading, Label = $"{slot.Text}  ·  {binds.Count} jobs" });
+                foreach (var (row, i) in binds)
+                {
+                    string src = row.Mod ?? (row.IsNowt ? "NOWT" : "Game");
+                    string where = row.Group == BindModel.OtherMods || row.Group == "NOWT" ? "" : " · " + row.Group;
+                    conflictsGroup.Opts.Add(new KeyOpt
+                    {
+                        Row = row, Slot = i, Kind = Kind.Key, Nowt = row.IsOurs,
+                        Label = row.Mod != null ? row.Label.Substring(row.Mod.Length + 2) + (row.Hold ? " (hold)" : "") : row.Label + (row.Hold ? " (hold)" : ""),
+                        Desc = src + where + (row.Mod != null ? " · read straight from the keyboard" : ""),
+                    });
+                }
+            }
+        }
+
+        private static bool IsConflictsGroup(int i) => conflictsGroup != null && i >= 0 && i < groups.Count && groups[i] == conflictsGroup;
 
         // ---------- state ----------
 
@@ -290,6 +348,12 @@ namespace NOWT.UI
                 root.SetActive(true);
                 CursorManager.SetFlag(CursorFlags.GameMenu, value: true);
                 SetTab(start);
+                if (OpenOnConflicts && tab == STab.Controls && conflictsGroup != null)
+                {
+                    int ci = groups.IndexOf(conflictsGroup);
+                    if (ci >= 0) { groupIndex = ci; layoutDirty = true; }
+                }
+                OpenOnConflicts = false;
                 Plugin.Log.LogInfo($"Settings screen opened on {start} ({BindModel.Rows.Count} binds, {BindModel.ClashTotal} conflicts).");
             }
             catch (Exception e)
@@ -444,6 +508,7 @@ namespace NOWT.UI
         private static void Changed()
         {
             BindModel.ComputeClashes();
+            if (tabGroups.ContainsKey(STab.Controls)) FillConflicts();
             confirmDiscard = false;
             layoutDirty = true;
         }
@@ -554,7 +619,7 @@ namespace NOWT.UI
             Changed();
         }
 
-        private static bool HasDefaults(Group g) => g.Opts.Any(o => o is KeyOpt || (o.Default != null && !o.Now));
+        private static bool HasDefaults(Group g) => g != conflictsGroup && g.Opts.Any(o => o is KeyOpt || (o.Default != null && !o.Now));
 
         private static void ListenOpt(Opt o)
         {
@@ -565,9 +630,11 @@ namespace NOWT.UI
                 KeyCapture.Begin(o, o.Read() is KeyboardShortcut, () => OverListening(), (k, m) => { Stage(o, CfgKeyValue(o, k, m)); Changed(); });
                 return;
             }
-            KeyCapture.Begin(o, o.Row.Nowt.Shortcut, () => OverListening(), wheel: o.Row.Nowt.Text, onDone: (k, m) =>
+            BindRow row = o.Row;
+            int slot = o is KeyOpt ko ? ko.Slot : 0;
+            KeyCapture.Begin(o, !row.IsNowt || row.Nowt.Shortcut, () => OverListening(), wheel: !row.IsNowt || row.Nowt.Text, onDone: (k, m) =>
             {
-                BindModel.Assign(o.Row, 0, k, m, out string err);
+                BindModel.Assign(row, slot, k, m, out string err);
                 if (err != null) Say(err.ToUpperInvariant());
                 Changed();
             });
@@ -1218,6 +1285,10 @@ namespace NOWT.UI
                 if (!on) continue;
                 g.label.text = Spaced(groups[i].Label, 0.04f);
                 g.count.text = groups[i].Opts.Count(o => o.Kind != Kind.Note && o.Kind != Kind.Button && o.Kind != Kind.Heading).ToString();
+                bool cg = IsConflictsGroup(i);
+                if (cg) g.count.text = conflictKeys > 0 ? "" : "0";
+                g.warn.gameObject.SetActive(cg && conflictKeys > 0);
+                if (cg) g.warnText.text = conflictKeys.ToString();
                 int idx = i;
                 g.hit.click = () => { KeyCapture.Cancel(); armed = null; groupIndex = idx; layoutDirty = true; ScrollTop(); };
                 MenuKit.Move(g.bg.rectTransform, 0, y, 300, 52);
@@ -1261,7 +1332,7 @@ namespace NOWT.UI
             // in-flight keys (Controls only)
             keyPanel.gameObject.SetActive(ctlTab);
             if (!ctlTab) return;
-            List<BindRow> nk = BindModel.Rows.Where(r => r.IsNowt).ToList();
+            List<BindRow> nk = BindModel.Rows.Where(r => r.IsOurs).ToList();
             float ky = 52;
             for (int i = 0; i < keyRefs.Count; i++)
             {
@@ -1422,8 +1493,8 @@ namespace NOWT.UI
                 float cx = 22 + lw + 8;
                 u.holdChip.gameObject.SetActive(r.Hold);
                 if (r.Hold) { u.holdChip.rectTransform.anchoredPosition = new Vector2(cx, -15); cx += 48; }
-                u.nowtChip.gameObject.SetActive(r.IsNowt);
-                if (r.IsNowt) { u.nowtChip.rectTransform.anchoredPosition = new Vector2(cx, -15); cx += 52; }
+                u.nowtChip.gameObject.SetActive(r.IsOurs);
+                if (r.IsOurs) { u.nowtChip.rectTransform.anchoredPosition = new Vector2(cx, -15); cx += 52; }
                 u.cat.gameObject.SetActive(q.Length > 0);
                 u.cat.text = r.Group.ToUpperInvariant();
                 MenuKit.Move(u.cat.rectTransform, cx, 4, Mathf.Max(10, 534 - cx), 38);
@@ -1464,7 +1535,7 @@ namespace NOWT.UI
             dCat.text = r.Group.ToUpperInvariant();
             string note = (r.Hold ? "Hold the key. " : "") + CtxNote(r.Ctx);
             if (r.SharesWith != null) note += $" Shares {r.SharesWith.Label} on purpose: holding it gives full throttle and afterburner.";
-            note += r.IsNowt ? " Set by NOWT; saved in its cfg file." : " Saved in the game's own bindings.";
+            note += r.Mod != null ? $" Set by {r.Mod}; saved in its cfg file." : r.IsNowt ? " Set by NOWT; saved in its cfg file." : " Saved in the game's own bindings.";
             if (r.IsNowt) note += " One key.";
             dNote.text = note;
             float y = 74 + MenuKit.Height(dNote, note, 416) + 16;
@@ -1487,7 +1558,7 @@ namespace NOWT.UI
             if (cs != null)
             {
                 BindRow other = BindModel.Clashes(r, cs)[0];
-                bool gameVsNowt = r.IsNowt != other.IsNowt && BindFixer.Frees(cs.Key);
+                bool gameVsNowt = ((r.IsOurs && !other.IsNowt) || (other.IsOurs && !r.IsNowt)) && BindFixer.Frees(cs.Key);
                 BindRow gameRow = r.IsNowt ? other : r;
                 string text = $"{cs.Text} also does {other.Label} ({other.Group}). " +
                               (gameVsNowt ? $"While flying NOWT takes the key and the game's {gameRow.Label} is off." : "Pressing it does both.");
@@ -1560,9 +1631,21 @@ namespace NOWT.UI
             g.label.color = on ? MenuKit.Text : MenuKit.Body;
         }
 
+        /// <summary>The Conflicts group button is always yellow, stronger when open.</summary>
+        private static void PaintConflictsGroup(GroupBtn g, bool on)
+        {
+            g.bg.color = MenuKit.A(MenuKit.Amber, on ? 0.34f : g.hit.hover ? 0.26f : 0.18f);
+            g.bar.color = MenuKit.Amber;
+            g.label.color = on ? MenuKit.Text : MenuKit.Amber;
+        }
+
         private static void PaintControls()
         {
-            for (int i = 0; i < optGroupBtns.Count && i < groups.Count; i++) PaintGroup(optGroupBtns[i], i == groupIndex);
+            for (int i = 0; i < optGroupBtns.Count && i < groups.Count; i++)
+            {
+                if (IsConflictsGroup(i)) PaintConflictsGroup(optGroupBtns[i], i == groupIndex);
+                else PaintGroup(optGroupBtns[i], i == groupIndex);
+            }
             editBindsBg.color = MenuKit.A(MenuKit.Blue, editBindsHit.hover ? 0.26f : 0.16f);
 
             foreach (OptRow r in optRows)
@@ -1639,7 +1722,7 @@ namespace NOWT.UI
                     case Kind.Key:
                     {
                         bool listening = KeyCapture.Active && listeningOpt == o;
-                        string keyName = o.Row != null ? o.Row.Slots.FirstOrDefault()?.Text : CfgKeyText(Value(o));
+                        string keyName = o.Row != null ? o.Row.Slots.ElementAtOrDefault((o as KeyOpt)?.Slot ?? 0)?.Text : CfgKeyText(Value(o));
                         string txt = listening ? "PRESS A KEY…" : keyName ?? "—";
                         Ui.SetText(r.keyText, txt);
                         r.keyText.color = listening ? MenuKit.Amber : keyName != null && en ? MenuKit.Text : MenuKit.Dim;
