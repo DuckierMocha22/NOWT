@@ -28,6 +28,7 @@ namespace NOWT.UI
     {
         public ConfigEntryBase Entry;
         public bool Shortcut; // KeyboardShortcut (main key + modifiers) rather than a plain KeyCode
+        public bool Text;     // a text bind (InputBind): a key, a mouse button or a wheel direction
 
         public static NowtKey Find(string guid, string section, string key)
         {
@@ -35,12 +36,14 @@ namespace NOWT.UI
             if (e == null) return null;
             if (e.SettingType == typeof(KeyCode)) return new NowtKey { Entry = e };
             if (e.SettingType == typeof(KeyboardShortcut)) return new NowtKey { Entry = e, Shortcut = true };
+            if (e.SettingType == typeof(string)) return new NowtKey { Entry = e, Text = true };
             return null;
         }
 
         public KeyCode Read(object v, out ModifierKeyFlags mods)
         {
             mods = ModifierKeyFlags.None;
+            if (Text) return InputBind.Parse(v as string);
             if (!Shortcut) return (KeyCode)v;
             var s = (KeyboardShortcut)v;
             foreach (KeyCode m in s.Modifiers)
@@ -54,6 +57,7 @@ namespace NOWT.UI
 
         public object Make(KeyCode k, ModifierKeyFlags mods)
         {
+            if (Text) return InputBind.Text(k);
             if (!Shortcut) return k;
             var m = new List<KeyCode>();
             if ((mods & ModifierKeyFlags.LeftControl) != 0) m.Add(KeyCode.LeftControl);
@@ -200,6 +204,8 @@ namespace NOWT.UI
             AddNowt(NowtCfg.MouseFlight, "2. Mouse", "Zoom Key", "Zoom", true);
             BindRow ab = AddNowt(NowtCfg.MouseFlight, "7. Throttle", "Afterburner Key", "Afterburner", true);
             if (ab != null) ab.SharesWith = Rows.FirstOrDefault(r => r.Action != null && r.Action.name == "Throttle" && r.Pole == Pole.Positive);
+            AddNowt(NowtCfg.MouseFlight, "7. Throttle", "Throttle Up", "Throttle up (stepped)", false);
+            AddNowt(NowtCfg.MouseFlight, "7. Throttle", "Throttle Down", "Throttle down (stepped)", false);
             AddNowt(NowtCfg.Tweaks, "2. Weapons", "Multi Lock Key", "Add a lock (hold with Target select)", true);
             AddNowt(Plugin.Guid, "1. HUD", "Objective Markers Key", "Objective markers", false);
             AddNowt(Plugin.Guid, "1. HUD", "Minimap Zoom Key", "Minimap zoom", false);
@@ -266,7 +272,7 @@ namespace NOWT.UI
                         }
                         else
                         {
-                            slot.Key = aem.elementType == ControllerElementType.Button ? KeyCapture.MouseKey(aem.elementIdentifierName) : KeyCode.None;
+                            slot.Key = aem.elementType == ControllerElementType.Button ? KeyCapture.MouseKey(aem.elementIdentifierName) : WheelKey(aem);
                             slot.Text = slot.Key != KeyCode.None ? KeyCapture.Name(slot.Key) : MouseAxisName(aem);
                         }
                         r.Slots.Add(slot);
@@ -281,6 +287,24 @@ namespace NOWT.UI
             if (aem.elementType == ControllerElementType.Axis && aem.axisRange == AxisRange.Full)
                 return r.Pole == Pole.Positive; // a full axis covers both sides: list it once
             return aem.axisContribution == r.Pole;
+        }
+
+        private static bool IsWheelElement(string name) => name != null && name.IndexOf("wheel", StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>One direction of the mouse wheel as InputBind.WheelUp / WheelDown; None for anything else (a full axis, mouse movement).</summary>
+        private static KeyCode WheelKey(ActionElementMap aem)
+        {
+            if (aem.elementType != ControllerElementType.Axis || !IsWheelElement(aem.elementIdentifierName)) return KeyCode.None;
+            bool up = aem.axisRange == AxisRange.Positive ? !aem.invert : aem.axisRange == AxisRange.Negative ? aem.invert : false;
+            bool down = aem.axisRange == AxisRange.Negative ? !aem.invert : aem.axisRange == AxisRange.Positive ? aem.invert : false;
+            return up ? InputBind.WheelUp : down ? InputBind.WheelDown : KeyCode.None;
+        }
+
+        private static int WheelElementId()
+        {
+            foreach (ControllerElementIdentifier e in ReInput.controllers.Mouse.ElementIdentifiers)
+                if (e.elementType == ControllerElementType.Axis && IsWheelElement(e.name)) return e.id;
+            return -1;
         }
 
         private static string MouseAxisName(ActionElementMap aem)
@@ -352,7 +376,8 @@ namespace NOWT.UI
                 Read(r);
                 return true;
             }
-            bool mouse = KeyCapture.IsMouse(key);
+            bool wheel = InputBind.IsWheel(key);
+            bool mouse = wheel || KeyCapture.IsMouse(key);
             ControllerType ct = mouse ? ControllerType.Mouse : ControllerType.Keyboard;
             BindSlot old = i < r.Slots.Count ? r.Slots[i] : null;
             ControllerMap map = old?.Map != null && old.Map.controllerType == ct ? old.Map : MapFor(ct, r.Action);
@@ -362,7 +387,15 @@ namespace NOWT.UI
             Snap(map);
             int id = old?.Aem?.id ?? -1;
             ElementAssignment ea;
-            if (mouse)
+            if (wheel)
+            {
+                // one direction of the wheel axis, as a button (or one side of an axis action)
+                int el = WheelElementId();
+                if (el < 0) { error = "The mouse wheel isn't available to bind."; return false; }
+                AxisRange range = key == InputBind.WheelUp ? AxisRange.Positive : AxisRange.Negative;
+                ea = id >= 0 ? ElementAssignment.SplitAxisAssignment(el, range, r.Action.id, r.Pole, id) : ElementAssignment.SplitAxisAssignment(el, range, r.Action.id, r.Pole);
+            }
+            else if (mouse)
             {
                 int el = MouseElementId(key);
                 if (el < 0) { error = "Unknown mouse button."; return false; }

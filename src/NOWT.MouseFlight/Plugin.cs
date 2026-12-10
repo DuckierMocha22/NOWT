@@ -34,8 +34,8 @@ namespace NOWT.MouseFlight
             Bridge.MouseAimAircraft = () => MouseAim.Aircraft;
             Bridge.AimRingShown = () => MouseAim.IsLive && Cfg.ShowAimReticle.Value && !Cursor.visible;
 
-            BindFixer.Register(Name, Config, Keys, () => Cfg.WheelThrottle.Value,
-                Cfg.FreeLookKey, Cfg.AfterburnerKey, Cfg.WheelThrottle, Cfg.ZoomKey, Cfg.ZoomEnabled);
+            BindFixer.Register(Name, Config, Keys, () => WheelThrottle.UsesWheel,
+                Cfg.FreeLookKey, Cfg.AfterburnerKey, Cfg.ThrottleUpKey, Cfg.ThrottleDownKey, Cfg.ZoomKey, Cfg.ZoomEnabled);
 
             Hooks.OnUpdate(Name, 0, HotkeysTick);
             Hooks.OnUpdate("Wheel throttle", 1, WheelThrottle.ReadWheel);
@@ -50,7 +50,12 @@ namespace NOWT.MouseFlight
         private static IEnumerable<KeyCode> Keys()
         {
             yield return Cfg.FreeLookKey.Value;
-            if (Cfg.WheelThrottle.Value) yield return Cfg.AfterburnerKey.Value;
+            if (WheelThrottle.Enabled)
+            {
+                yield return Cfg.AfterburnerKey.Value;
+                if (!InputBind.IsWheel(WheelThrottle.UpBind)) yield return WheelThrottle.UpBind;
+                if (!InputBind.IsWheel(WheelThrottle.DownBind)) yield return WheelThrottle.DownBind;
+            }
             if (Cfg.ZoomEnabled.Value) yield return Cfg.ZoomKey.Value;
         }
 

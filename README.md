@@ -13,7 +13,7 @@ All keys can be changed in the settings (`BepInEx\config\nowt.*.cfg`, or F1 in g
 | F8 | Turn mouse aim on / off |
 | Hold C | Free look (look around without moving the aim) |
 | Hold Right Mouse | Zoom |
-| Mouse Wheel | Throttle up / down |
+| Mouse Wheel | Throttle up / down in steps (each direction can be rebound to a key, a mouse button or the other wheel direction) |
 | Hold Left Shift | Afterburner |
 | Pitch / roll / yaw keys or stick | Fly manually while held; mouse aim takes over again on release |
 | F10 | Start / stop recording flight telemetry |
