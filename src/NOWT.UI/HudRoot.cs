@@ -62,8 +62,11 @@ namespace NOWT.UI
                 funds.Update();
                 weapons.Update(ac);
                 capacitor.Update(ac, weapons.TilesRight, weapons.TilesTop);
-                gear.Update(ac);
-                nozzle.Update(ac);
+                // Countermeasure row, then the nozzle card, then the gear card, left to right: each moves right
+                // only when the one before it has grown into its spot (CNO-EVIL adds chaff and decoy tiles).
+                nozzle.Update(ac, weapons.TilesRight);
+                gear.Update(ac, Mathf.Max(weapons.TilesRight + NozzleCard.HudGap,
+                    nozzle.Right >= 0f ? nozzle.Right + NozzleCard.GapToGear : 0f));
                 brake.Update(ac);
                 objectives.Update(ac);
                 if (Plugin.Cfg.HudMinimapV2.Value)

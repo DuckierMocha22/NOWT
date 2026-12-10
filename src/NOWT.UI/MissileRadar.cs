@@ -30,6 +30,8 @@ namespace NOWT.UI
         private static readonly Vector2 Center = new Vector2(W / 2f, -(54 + Disc / 2f)); // from the card's top-left
 
         private readonly RectTransform root;
+        private readonly RectTransform scope; // our radar; hidden while CNO-EVIL's TSD shows
+        private readonly CnoTsdPanel cnoTsd;
         private readonly SlantCard header;
         private readonly TextMeshProUGUI line;
         private readonly Image rim;
@@ -126,6 +128,12 @@ namespace NOWT.UI
 
             for (int i = 0; i < strobes.Length; i++) strobes[i] = MakeStrobe(root);
             for (int i = 0; i < blips.Length; i++) blips[i] = MakeBlip(root);
+
+            // Everything above goes in one holder, so CNO-EVIL's TSD can take its place (same size, so nothing moves).
+            scope = Ui.Rect("Scope", root);
+            Ui.Fill(scope);
+            while (root.childCount > 1) root.GetChild(0).SetParent(scope, false);
+            cnoTsd = new CnoTsdPanel(root);
             root.gameObject.SetActive(false);
         }
 
@@ -179,8 +187,11 @@ namespace NOWT.UI
             bool show = Plugin.Cfg.HudMissileRadar.Value;
             if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
             if (!show) return;
-            radarLocks = Bridge.RadarLocksOnMe(ac);
             KeepClearOfMinimap();
+            bool tsd = cnoTsd.Update(ac);
+            if (scope.gameObject.activeSelf == tsd) scope.gameObject.SetActive(!tsd);
+            if (tsd) return;
+            radarLocks = Bridge.RadarLocksOnMe(ac);
             DrawPings(ac);
             Draw();
         }

@@ -228,6 +228,150 @@ namespace NOWT
                 NowtCore.Log.LogWarning("CNO-EVIL: its on/off switch (CnoEvilConfig.IsModActive) wasn't found; treating it as always on.");
                 return null;
             }
+
+            // ---------- its tactical display (TSD) on our HUD ----------
+            // CNO-EVIL's "PortalMFD" cockpit screens (TacScreenPortalMFD) draw pages as uGUI. Its own HMD windows
+            // get a second copy of a page with TacScreenPortalMFD.CreateHmdPage(id, parent, w, h) and tick it
+            // themselves (Tick every 0.1 s, FrameTick every frame); we do the same to show the TSD in our HUD.
+
+            private static bool tsdLooked, tsdBroken;
+            private static MethodInfo mForAircraft, mCreatePage, mTryGetSlot, mTick, mFrameTick, mSetVisible, mOnShow, mDispose, mTakeState;
+            private static PropertyInfo pRangeState;
+            private static FieldInfo fRoot, fId;
+            private static object tsdId;
+            private static Array slots; // CnoEvilConfig.HMDPortalSlot values
+
+            private static bool FindTsdApi()
+            {
+                if (tsdLooked) return !tsdBroken;
+                tsdLooked = true;
+                try
+                {
+                    Type portal = plugin.GetType("CnoEvil.Components.TacScreenPortalMFD");
+                    Type page = plugin.GetType("CnoEvil.Components.PortalPage");
+                    Type pageId = plugin.GetType("CnoEvil.Config.CnoEvilConfig+PortalMFDPage");
+                    Type slot = plugin.GetType("CnoEvil.Config.CnoEvilConfig+HMDPortalSlot");
+                    if (portal == null || page == null || pageId == null || slot == null) throw new Exception("its display types weren't found");
+                    mForAircraft = AccessTools.Method(portal, "ForAircraft", new[] { typeof(Aircraft) });
+                    mCreatePage = AccessTools.Method(portal, "CreateHmdPage", new[] { pageId, typeof(Transform), typeof(float), typeof(float) });
+                    mTryGetSlot = AccessTools.Method(portal, "TryGetSlotPage");
+                    mTick = AccessTools.Method(page, "Tick", new[] { typeof(float) });
+                    mFrameTick = AccessTools.Method(page, "FrameTick", Type.EmptyTypes);
+                    mSetVisible = AccessTools.Method(page, "SetVisible", new[] { typeof(bool) });
+                    mOnShow = AccessTools.Method(page, "OnShow", Type.EmptyTypes);
+                    mDispose = AccessTools.Method(page, "Dispose", Type.EmptyTypes);
+                    mTakeState = AccessTools.Method(page, "TakeState", new[] { page });
+                    pRangeState = AccessTools.Property(page, "RangeState");
+                    fRoot = AccessTools.Field(page, "Root");
+                    fId = AccessTools.Field(page, "Id");
+                    tsdId = Enum.Parse(pageId, "TSD");
+                    slots = Enum.GetValues(slot);
+                    if (mForAircraft == null || mCreatePage == null || mTick == null || mFrameTick == null || mSetVisible == null || fRoot == null)
+                        throw new Exception("a display method wasn't found");
+                }
+                catch (Exception e)
+                {
+                    tsdBroken = true;
+                    NowtCore.Log.LogWarning($"CNO-EVIL: can't show its TSD on the HUD ({e.Message}); the missile radar stays.");
+                }
+                return !tsdBroken;
+            }
+
+            /// <summary>
+            /// The aircraft's CNO-EVIL portal screens, or null when there are none to copy from: CNO-EVIL off, its
+            /// TacScreenDisplayPreset isn't PortalMFD, or the aircraft has no tactical screen.
+            /// </summary>
+            public static object PortalFor(Aircraft ac)
+            {
+                if (ac == null || !Active || !FindTsdApi()) return null;
+                try
+                {
+                    object p = mForAircraft.Invoke(null, new object[] { ac });
+                    return p is UnityEngine.Object o && o != null ? p : null;
+                }
+                catch (Exception e) { Fail("finding its screens", e); return null; }
+            }
+
+            /// <summary>A copy of its TSD page, built under parent at width x height. Null if that fails.</summary>
+            public static TsdPage CreateTsd(object portal, Transform parent, float width, float height)
+            {
+                if (portal == null || !FindTsdApi()) return null;
+                try
+                {
+                    object page = mCreatePage.Invoke(portal, new object[] { tsdId, parent, width, height });
+                    return page == null ? null : new TsdPage(portal, page);
+                }
+                catch (Exception e) { Fail("building its TSD", e); return null; }
+            }
+
+            private static void Fail(string what, Exception e)
+            {
+                if (tsdBroken) return;
+                tsdBroken = true;
+                NowtCore.Log.LogWarning($"CNO-EVIL: {what} failed, the missile radar comes back: {(e as TargetInvocationException)?.InnerException?.Message ?? e.Message}");
+            }
+
+            /// <summary>Our copy of CNO-EVIL's TSD page. Every call is safe: a failure logs once and Broken turns true.</summary>
+            internal sealed class TsdPage
+            {
+                public readonly object Portal;
+                private readonly object page;
+                public readonly RectTransform Root;
+
+                public TsdPage(object portal, object page)
+                {
+                    Portal = portal;
+                    this.page = page;
+                    Root = fRoot.GetValue(page) as RectTransform;
+                }
+
+                public bool Broken => tsdBroken;
+
+                public void Show()
+                {
+                    Call(mSetVisible, true);
+                    Call(mOnShow);
+                    FollowCockpitRange();
+                }
+
+                /// <summary>Ten times a second: contacts, threats, range.</summary>
+                public void Tick(float now) { FollowCockpitRange(); Call(mTick, now); }
+
+                /// <summary>Every frame: its EM scan ring.</summary>
+                public void FrameTick() => Call(mFrameTick);
+
+                public void Dispose()
+                {
+                    Call(mDispose);
+                    if (Root != null) UnityEngine.Object.Destroy(Root.gameObject);
+                }
+
+                /// <summary>Take the range of a cockpit screen showing the TSD, so its range keys change ours too.</summary>
+                private void FollowCockpitRange()
+                {
+                    if (mTryGetSlot == null || mTakeState == null || pRangeState == null || fId == null || slots == null || tsdBroken) return;
+                    try
+                    {
+                        foreach (object slot in slots)
+                        {
+                            var args = new object[] { slot, null };
+                            if (!(bool)mTryGetSlot.Invoke(Portal, args) || args[1] == null) continue;
+                            object shown = args[1];
+                            if (!Equals(fId.GetValue(shown), tsdId)) continue;
+                            if (!Equals(pRangeState.GetValue(shown), pRangeState.GetValue(page))) mTakeState.Invoke(page, new[] { shown });
+                            return;
+                        }
+                    }
+                    catch (Exception e) { Fail("reading its cockpit range", e); }
+                }
+
+                private void Call(MethodInfo m, params object[] args)
+                {
+                    if (m == null || tsdBroken) return;
+                    try { m.Invoke(page, args.Length == 0 ? null : args); }
+                    catch (Exception e) { Fail($"{m.Name} on its TSD", e); }
+                }
+            }
         }
     }
 }
