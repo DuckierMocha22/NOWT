@@ -70,6 +70,10 @@ namespace NOWT.UI
         private static Image rankChip, escFill, escMarker, escChip;
         private static RectTransform rosterContent;
         private static ScrollRect rosterScroll;
+        private static TMP_InputField rosterSearch;
+        private static TextMeshProUGUI rosterEmpty;
+        private static string rosterQuery = "";
+        private const float RosterY = 208f; // below the search field (164 + 36 + 8)
         private const int MaxRosterRows = 7; // card height stops here (room left for About above the loadout row); the rest scrolls
         private static RectTransform rosterCard, aboutBox, statsCard, escBar, statsLower, acquireCard;
         private static float statsLowerY, statsBaseH;
@@ -212,6 +216,7 @@ namespace NOWT.UI
         {
             Visible = false;
             CloseList();
+            if (rosterSearch != null && rosterSearch.isFocused) rosterSearch.DeactivateInputField();
             RestoreGameMenu();
             if (root != null) root.SetActive(false);
         }
@@ -333,7 +338,7 @@ namespace NOWT.UI
             // description, grows to fit
             Ui.SetText(about, Txt(menu, "info"));
             float aboutH = Mathf.Max(180f, about.GetPreferredValues(about.text, 292f, 0f).y + 24f);
-            aboutBox.anchoredPosition = new Vector2(ColX, -(rosterCard.sizeDelta.y + 164f + 16f));
+            aboutBox.anchoredPosition = new Vector2(ColX, -(rosterCard.sizeDelta.y + RosterY + 16f));
             aboutBox.sizeDelta = new Vector2(ColW, aboutH);
 
             // faction
@@ -432,21 +437,31 @@ namespace NOWT.UI
         {
             var buttons = F<List<AircraftSelectionButton>>(inv, "listAircraftButtons");
             int n = buttons?.Count ?? 0;
-            int rows = Mathf.Max(1, Mathf.CeilToInt(n / 5f));
+            int shownCount = 0;
+            for (int i = 0; i < n; i++)
+            {
+                AircraftDefinition d = buttons[i] != null ? buttons[i].definition : null;
+                if (d != null && Matches(d)) shownCount++;
+            }
+            bool none = shownCount == 0 && n > 0;
+            if (rosterEmpty.gameObject.activeSelf != none) rosterEmpty.gameObject.SetActive(none);
+            int rows = Mathf.Max(1, Mathf.CeilToInt(shownCount / 5f));
             int shown = Mathf.Min(rows, MaxRosterRows);
             float gridH = rows * TileS + (rows - 1) * TileGap;
             rosterCard.sizeDelta = new Vector2(ColW, shown * TileS + (shown - 1) * TileGap + 20f);
             rosterContent.sizeDelta = new Vector2(ColW, gridH + 20f);
             bool scrolls = rows > MaxRosterRows;
             float gridW = 5 * TileS + 4 * TileGap, x0 = (ColW - (scrolls ? 10f : 0f) - gridW) / 2f; // room for the scroll bar
+            int slot = 0;
             for (int i = 0; i < n; i++)
             {
                 if (i >= tiles.Count) tiles.Add(MakeTile(i));
                 Tile t = tiles[i];
                 AircraftDefinition def = buttons[i] != null ? buttons[i].definition : null;
-                if (def == null) { t.rt.gameObject.SetActive(false); continue; }
+                if (def == null || !Matches(def)) { if (t.rt.gameObject.activeSelf) t.rt.gameObject.SetActive(false); continue; }
                 if (!t.rt.gameObject.activeSelf) t.rt.gameObject.SetActive(true);
-                t.rt.anchoredPosition = new Vector2(x0 + (i % 5) * (TileS + TileGap), -(10f + (i / 5) * (TileS + TileGap)));
+                t.rt.anchoredPosition = new Vector2(x0 + (slot % 5) * (TileS + TileGap), -(10f + (slot / 5) * (TileS + TileGap)));
+                slot++;
                 if (t.def != def)
                 {
                     t.def = def;
@@ -487,6 +502,14 @@ namespace NOWT.UI
             }
             for (int i = n; i < tiles.Count; i++)
                 if (tiles[i].rt.gameObject.activeSelf) tiles[i].rt.gameObject.SetActive(false);
+        }
+
+        /// <summary>Search: the typed text anywhere in the aircraft's code (F-4E) or name, any case.</summary>
+        private static bool Matches(AircraftDefinition d)
+        {
+            if (rosterQuery.Length == 0) return true;
+            return (d.code != null && d.code.IndexOf(rosterQuery, StringComparison.OrdinalIgnoreCase) >= 0)
+                || (d.unitName != null && d.unitName.IndexOf(rosterQuery, StringComparison.OrdinalIgnoreCase) >= 0);
         }
 
         private static void ClickTile(Tile t)
@@ -1087,8 +1110,31 @@ namespace NOWT.UI
 
         private static void BuildRoster(Transform t)
         {
-            Image card = Box(t, "Roster", ColX, 164, ColW, 236, Panel);
+            // search field above the tiles (design: hangar canvas, HangarScreen artboard)
+            rosterSearch = MenuKit.Field(t, ColX, 164, ColW, 36, "Search aircraft");
+            rosterSearch.pointSize = 18;
+            ((TextMeshProUGUI)rosterSearch.placeholder).fontSize = 18;
+            ((TextMeshProUGUI)rosterSearch.placeholder).color = Dim;
+            Ui.Fill((RectTransform)rosterSearch.textViewport, 38, 4, 12, 4);
+            rosterSearch.onValueChanged.AddListener(s =>
+            {
+                rosterQuery = (s ?? "").Trim();
+                if (rosterScroll != null) rosterScroll.verticalNormalizedPosition = 1f;
+            });
+            // magnifier: ring from four bars plus a handle
+            RectTransform mag = TL(rosterSearch.transform, "Magnifier", 12, 10, 16, 16);
+            Box(mag, "T", 3, 1, 7, 2, Dim);
+            Box(mag, "B", 3, 10, 7, 2, Dim);
+            Box(mag, "L", 1, 3, 2, 7, Dim);
+            Box(mag, "R", 10, 3, 2, 7, Dim);
+            Image handle0 = Box(mag, "Handle", 10.5f, 11f, 6, 2.2f, Dim);
+            handle0.rectTransform.pivot = new Vector2(0, 0.5f);
+            handle0.rectTransform.localEulerAngles = new Vector3(0, 0, -45f);
+
+            Image card = Box(t, "Roster", ColX, RosterY, ColW, 236, Panel);
             rosterCard = card.rectTransform;
+            rosterEmpty = Text(rosterCard, "NoMatch", 16, Dim, TextAlignmentOptions.Center, 0, 0, ColW, 88);
+            rosterEmpty.text = "No aircraft match";
 
             // Fixed-height card (MaxRosterRows); modded aircraft lists scroll with the wheel or the bar.
             Image vp = Ui.Image(rosterCard, "Viewport", Color.clear);
