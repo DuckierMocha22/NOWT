@@ -128,6 +128,7 @@ namespace NOWT.MouseFlight
         public static void Apply(Aircraft ac, ControlInputs inputs)
         {
             var cfg = Plugin.Cfg;
+            AircraftSurvey.Live(ac);
             bool heli = ac.GetControlsFilter() is HeloControlsFilter;
             Gains g = heli ? cfg.Heli : cfg.Jet;
 

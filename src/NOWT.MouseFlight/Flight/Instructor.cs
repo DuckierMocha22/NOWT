@@ -22,7 +22,7 @@ namespace NOWT.MouseFlight
     {
         // Debug / telemetry (last tick).
         public static float WDirect, DesPitch, DesRoll, DesYaw, AP, BP, AR, BR, AY, BY, AoaLimit;
-        public static bool PitchFromFbw, RollLearned, YawLearned;
+        public static bool PitchFromFbw, RollLearned, YawLearned, YawFromFbw;
         public static float PathRate; // nose-up rate of the flight path (= pitch rate - AoA rate), deg/s
         public static float TauP, TauR; // response times the rate loops actually ask for (s), after the lag floor
         public static float ClimbCap = float.PositiveInfinity; // level-turn guard: most nose-up rate allowed this tick (deg/s)
@@ -349,7 +349,18 @@ namespace NOWT.MouseFlight
             // --- Inner loops (the oscillation guard, if it sees rocking, slows roll / yaw down) ---
             pitchUp = RateLoop(dP, wP, AP, BP, TauP, ref iPitch, -maxPush, 1f, ovPitch, dt);
             rollRight = RateLoop(dR, wR, AR, BR, TauR / Mathf.Max(oscRollK, 0.1f), ref iRoll, -1f, 1f, ovRoll, dt);
-            yawRight = RateLoop(dY, wY, AY, BY, cfg.YawResponseTime.Value / Mathf.Max(oscYawK, 0.1f), ref iYaw, -yawMax, yawMax, ovYaw, dt);
+            // Yaw on fly-by-wire: the game's yaw input already IS a yaw-rate command (rad/s; its filter sets the
+            // rudder and yaw vectoring to tightness x (input - yaw rate)). Our own rate loop on top multiplied its
+            // rate feedback ~4x, which on thrust-vectoring aircraft (FS-12: yaw tightness 4, 15 deg yaw vectoring)
+            // overshot and bounced side to side harder each swing. So ask for the rate and let the game's loop fly it.
+            YawFromFbw = fbw;
+            if (fbw)
+            {
+                yawRight = Mathf.Clamp(dY * Mathf.Deg2Rad, -yawMax, yawMax);
+                iYaw = 0f;
+            }
+            else
+                yawRight = RateLoop(dY, wY, AY, BY, cfg.YawResponseTime.Value / Mathf.Max(oscYawK, 0.1f), ref iYaw, -yawMax, yawMax, ovYaw, dt);
         }
 
         /// <summary>
