@@ -68,6 +68,9 @@ namespace NOWT.UI
 
         private static TextMeshProUGUI callsign, rankChipText, funds, spawnName, title, about, factionName, escState;
         private static Image rankChip, escFill, escMarker, escChip;
+        private static RectTransform rosterContent;
+        private static ScrollRect rosterScroll;
+        private const int MaxRosterRows = 7; // card height stops here (room left for About above the loadout row); the rest scrolls
         private static RectTransform rosterCard, aboutBox, statsCard, escBar, statsLower, acquireCard;
         private static float statsLowerY, statsBaseH;
         private static readonly TextMeshProUGUI[] factionVals = new TextMeshProUGUI[3];
@@ -413,9 +416,12 @@ namespace NOWT.UI
             var buttons = F<List<AircraftSelectionButton>>(inv, "listAircraftButtons");
             int n = buttons?.Count ?? 0;
             int rows = Mathf.Max(1, Mathf.CeilToInt(n / 5f));
+            int shown = Mathf.Min(rows, MaxRosterRows);
             float gridH = rows * TileS + (rows - 1) * TileGap;
-            rosterCard.sizeDelta = new Vector2(ColW, gridH + 20f);
-            float gridW = 5 * TileS + 4 * TileGap, x0 = (ColW - gridW) / 2f;
+            rosterCard.sizeDelta = new Vector2(ColW, shown * TileS + (shown - 1) * TileGap + 20f);
+            rosterContent.sizeDelta = new Vector2(ColW, gridH + 20f);
+            bool scrolls = rows > MaxRosterRows;
+            float gridW = 5 * TileS + 4 * TileGap, x0 = (ColW - (scrolls ? 10f : 0f) - gridW) / 2f; // room for the scroll bar
             for (int i = 0; i < n; i++)
             {
                 if (i >= tiles.Count) tiles.Add(MakeTile(i));
@@ -818,12 +824,52 @@ namespace NOWT.UI
         {
             Image card = Box(t, "Roster", ColX, 164, ColW, 236, Panel);
             rosterCard = card.rectTransform;
+
+            // Fixed-height card (MaxRosterRows); modded aircraft lists scroll with the wheel or the bar.
+            Image vp = Ui.Image(rosterCard, "Viewport", Color.clear);
+            vp.raycastTarget = true; // wheel works over the gaps between tiles too
+            Ui.Fill(vp.rectTransform);
+            vp.gameObject.AddComponent<RectMask2D>();
+            rosterContent = TL(vp.transform, "Tiles", 0, 0, ColW, 0);
+
+            Image track = Ui.Image(rosterCard, "Scrollbar", new Color(1f, 1f, 1f, 0.08f));
+            track.raycastTarget = true;
+            RectTransform tr = track.rectTransform;
+            tr.anchorMin = new Vector2(1, 0);
+            tr.anchorMax = new Vector2(1, 1);
+            tr.pivot = new Vector2(1, 0.5f);
+            tr.offsetMin = new Vector2(-9, 10);
+            tr.offsetMax = new Vector2(-4, -10);
+            Image handle = Ui.Image(tr, "Handle", Dim.WithAlphaC(0.7f));
+            handle.raycastTarget = true;
+            Ui.Fill(handle.rectTransform);
+            var bar = track.gameObject.AddComponent<Scrollbar>();
+            bar.handleRect = handle.rectTransform;
+            bar.targetGraphic = handle;
+            bar.direction = Scrollbar.Direction.BottomToTop;
+            bar.transition = Selectable.Transition.ColorTint;
+            var cb = bar.colors;
+            cb.normalColor = Color.white;
+            cb.highlightedColor = new Color(1.3f, 1.3f, 1.3f, 1f);
+            cb.pressedColor = Ui.Amber;
+            cb.selectedColor = Color.white;
+            bar.colors = cb;
+            bar.navigation = new Navigation { mode = Navigation.Mode.None };
+
+            rosterScroll = vp.gameObject.AddComponent<ScrollRect>();
+            rosterScroll.content = rosterContent;
+            rosterScroll.viewport = vp.rectTransform;
+            rosterScroll.horizontal = false;
+            rosterScroll.movementType = ScrollRect.MovementType.Clamped;
+            rosterScroll.scrollSensitivity = 40f;
+            rosterScroll.verticalScrollbar = bar;
+            rosterScroll.verticalScrollbarVisibility = ScrollRect.ScrollbarVisibility.AutoHide;
         }
 
         private static Tile MakeTile(int i)
         {
             var tile = new Tile();
-            tile.bg = Box(rosterCard, "Tile" + i, 0, 0, TileS, TileS, Card);
+            tile.bg = Box(rosterContent, "Tile" + i, 0, 0, TileS, TileS, Card);
             tile.bg.raycastTarget = true;
             tile.rt = tile.bg.rectTransform;
             tile.hit = tile.bg.gameObject.AddComponent<Hit>();
