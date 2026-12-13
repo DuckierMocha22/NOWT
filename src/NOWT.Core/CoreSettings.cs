@@ -5,7 +5,8 @@ namespace NOWT
     /// <summary>Settings shared by every module (BepInEx/config/nowt.core.cfg).</summary>
     internal class CoreSettings
     {
-        public ConfigEntry<bool> AllowInMultiplayer, DeferToUiPlus, FixBindConflicts, LimitHudWidth, GroundControlIntegration, AcesHighIntegration;
+        public ConfigEntry<bool> AllowInMultiplayer, DeferToUiPlus, FixBindConflicts, LimitHudWidth, GroundControlIntegration, AcesHighIntegration,
+            MouseFlightModule, LockOverhaulModule;
         public ConfigEntry<float> HudScale, MaxHudAspect;
 
         public CoreSettings(ConfigFile cfg)
@@ -40,6 +41,15 @@ namespace NOWT
                 "With NO Aces High installed: while its squadron health bars show along the bottom, NOWT's bottom panels (weapons, minimap, action log...) rise above them, " +
                 "and while its threat gauge shows at the top centre, NOWT's target camera moves below it. While its cinematic squadron intro has the camera, NOWT's HUD, crosshair and throttle readout stand down. " +
                 "Its plain threat gauge text stays on one line. NO Aces High's own settings are not changed.");
+
+            const string mo = "4. Modules";
+            MouseFlightModule = cfg.Bind(mo, "Mouse Flight", true,
+                "NOWT-MouseFlight: mouse aim, the wheel throttle and afterburner key, hold-to-zoom, free look and the crosshair. " +
+                "Off: the module does nothing and the game's own controls work as unmodded (for flight sticks). " +
+                "Changes apply straight away in menus, or once you leave your aircraft. No restart needed.");
+            LockOverhaulModule = cfg.Bind(mo, "Lock Overhaul", true,
+                "NOWT-LockOverhaul: missiles need a lock before they fire, flares and ground cover, and the radar lock warning. " +
+                "Off: the game's own missile firing. Changes apply straight away in menus, or once you leave your aircraft. No restart needed.");
         }
     }
 }

@@ -36,6 +36,9 @@ namespace NOWT
         internal static bool EscOwned => Time.frameCount - EscOwnedFrame <= 1;
 
         /// <summary>True in a single-player or multiplayer mission where the mod may run.</summary>
+        /// <summary>Module switches (Mods tab). NOWT-UI and NOWT-Tweaks have none.</summary>
+        internal static ModuleSwitch MouseFlight, LockOverhaul;
+
         internal static bool AllowedHere()
         {
             if (MenuWorld) return false;
@@ -50,6 +53,8 @@ namespace NOWT
             Cfg = new CoreSettings(Config);
             upd.Finish();
             BindFixer.Init(Cfg);
+            MouseFlight = new ModuleSwitch(Cfg.MouseFlightModule, "NOWT-MouseFlight");
+            LockOverhaul = new ModuleSwitch(Cfg.LockOverhaulModule, "NOWT-LockOverhaul");
             new Harmony(Guid).PatchAll(typeof(NowtCore).Assembly);
 
             // Our own hidden object for Update/OnGUI, in case the game destroys BepInEx's manager object.

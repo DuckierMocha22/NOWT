@@ -20,7 +20,10 @@ namespace NOWT.MouseFlight
         internal static ManualLogSource Log;
         internal static Settings Cfg;
 
-        internal static bool AllowedHere() => NowtCore.AllowedHere();
+        /// <summary>False while the module is switched off on the Mods tab.</summary>
+        internal static bool On => NowtCore.MouseFlight.On;
+
+        internal static bool AllowedHere() => On && NowtCore.AllowedHere();
 
         private void Awake()
         {
@@ -39,9 +42,9 @@ namespace NOWT.MouseFlight
 
             Hooks.OnUpdate(Name, 0, HotkeysTick);
             Hooks.OnUpdate("Wheel throttle", 1, WheelThrottle.ReadWheel);
-            Hooks.OnUpdate("Aircraft survey", 2, AircraftSurvey.Tick);
+            Hooks.OnUpdate("Aircraft survey", 2, () => { if (On) AircraftSurvey.Tick(); });
             Hooks.OnLateUpdate("Crosshair", 150, CrosshairLayer.LateUpdate); // after NOWT-UI's HUD (heli W, can't-fire state)
-            Hooks.OnGUI("Flight debug overlay", 0, Telemetry.DrawOverlay);
+            Hooks.OnGUI("Flight debug overlay", 0, () => { if (On) Telemetry.DrawOverlay(); });
             Hooks.OnGUI("Throttle readout", 10, () => { if (!Bridge.HudVisible()) WheelThrottle.Draw(); }); // the HUD has a throttle bar
             Hooks.OnQuit(Name, 0, () => { Telemetry.Stop("stopped (game closing)"); Learner.Save(); });
 
@@ -50,6 +53,7 @@ namespace NOWT.MouseFlight
 
         private static IEnumerable<KeyCode> Keys()
         {
+            if (!On) yield break;
             yield return Cfg.FreeLookKey.Value;
             if (WheelThrottle.Enabled)
             {
@@ -63,6 +67,7 @@ namespace NOWT.MouseFlight
         /// <summary>Hotkeys. Not named Update: Unity would also call that on this MonoBehaviour.</summary>
         private static void HotkeysTick()
         {
+            if (!On) return;
             var cfg = Cfg;
             if (cfg.ToggleKey.Value.IsDown() && !ModCompat.GroundControl.ClaimsKey(cfg.ToggleKey.Value, "mouse aim toggle"))
             {
