@@ -5,7 +5,7 @@ namespace NOWT.LockOverhaul
     /// <summary>NOWT-LockOverhaul settings (BepInEx/config/nowt.lockoverhaul.cfg).</summary>
     internal class Settings
     {
-        public ConfigEntry<bool> Enabled, RadarLocks, RadarLockWarning;
+        public ConfigEntry<bool> Enabled, RadarLocks, RadarLockWarning, SelectOnFire;
         public ConfigEntry<UnityEngine.KeyCode> NarrowKey;
         public ConfigEntry<float> SeekerAngle, RadarAngle, NarrowAngle, LockTime, GroundCoverStrength, GroundCoverHeight, FlareDistraction, AiFlareChance, ToneVolume;
 
@@ -30,6 +30,8 @@ namespace NOWT.LockOverhaul
                 new ConfigDescription("Seconds the seeker chases flares after the target fires them (each new flare keeps it going). Firing during that time wastes the missile.", new AcceptableValueRange<float>(0.2f, 3f)));
             AiFlareChance = cfg.Bind(g, "AI Flare Chance", 0.5f,
                 new ConfigDescription("When you start locking an AI plane, the chance it notices and answers with a flare burst (decided once, the moment the lock begins). Single player and hosting only. 0 = never, 1 = always.", new AcceptableValueRange<float>(0f, 1f)));
+            SelectOnFire = cfg.Bind(g, "Select Target On Fire", false,
+                "Firing a locked missile also selects the target it was fired at (its marker stays selected). Off = your selection stays as it was.");
             ToneVolume = cfg.Bind(g, "Tone Volume", 0.6f,
                 new ConfigDescription("Volume of the lock buzz and beeps.", new AcceptableValueRange<float>(0f, 1f)));
 

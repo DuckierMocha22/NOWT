@@ -38,7 +38,8 @@ namespace NOWT.LockOverhaul
         private static readonly List<IRSource> flares = new List<IRSource>();
         private static float distractedUntil, hopAt;
         private static Vector2 hopTo;
-        private static List<Unit> restoreTargets;  // the selection, put back after a wasted shot
+        private static List<Unit> restoreTargets;  // the selection, put back after a wasted shot or a launch
+        private static Unit restoreFired;          // the unit put in the list for a launch (null after a wasted shot)
 
         // Fire button bookkeeping (see FilterFire).
         private static int fireFrame = -1;
@@ -277,19 +278,38 @@ namespace NOWT.LockOverhaul
             List<Unit> list = ac.weaponManager.GetTargetList();
             if (list.Count == 0) return;
             restoreTargets = new List<Unit>(list);
+            restoreFired = null;
             list.Clear();
             ac.weaponManager.TargetListChanged();
         }
 
+        /// <summary>
+        /// The frame after a wasted shot or a launch: put the earlier selection back, if the list still holds what
+        /// the shot left in it (nothing, or just the unit fired at). The game fires in Update, so it has gone by now.
+        /// </summary>
         private static void RestoreSelection(Aircraft ac)
         {
             List<Unit> list = ac.weaponManager.GetTargetList();
-            if (list.Count == 0)
+            bool untouched = restoreFired == null ? list.Count == 0 : list.Count == 1 && list[0] == restoreFired;
+            if (untouched)
             {
-                foreach (Unit u in restoreTargets) if (u != null && !u.disabled) list.Add(u);
-                if (list.Count > 0) ac.weaponManager.TargetListChanged();
+                var hud = SceneSingleton<CombatHUD>.i;
+                if (restoreFired != null && !restoreTargets.Contains(restoreFired) && hud != null)
+                {
+                    if (hud.TryGetMarker(restoreFired, out HUDUnitMarker m) && m != null) m.DeselectMarker();
+                    SceneSingleton<DynamicMap>.i?.DeselectIcon(restoreFired);
+                }
+                list.Clear();
+                foreach (Unit u in restoreTargets)
+                {
+                    if (u == null || u.disabled) continue;
+                    list.Add(u);
+                    if (u != restoreFired && hud != null && hud.TryGetMarker(u, out HUDUnitMarker mk) && mk != null) mk.SelectMarker();
+                }
+                ac.weaponManager.TargetListChanged();
             }
             restoreTargets = null;
+            restoreFired = null;
         }
 
         /// <summary>Makes the locked unit the one target the weapon fires at (index 0 of the target list).</summary>
@@ -297,6 +317,12 @@ namespace NOWT.LockOverhaul
         {
             List<Unit> list = ac.weaponManager.GetTargetList();
             if (list.Count == 1 && list[0] == u) return;
+            if (!Plugin.Cfg.SelectOnFire.Value)
+            {
+                // The unit is in the list for this launch only; the selection comes back next frame.
+                restoreTargets = new List<Unit>(list);
+                restoreFired = u;
+            }
             bool had = list.Contains(u);
             foreach (Unit other in list)
             {

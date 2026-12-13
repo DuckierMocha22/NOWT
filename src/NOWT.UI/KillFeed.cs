@@ -250,7 +250,7 @@ namespace NOWT.UI
         {
             if (!KillFeed.Enabled || __instance == null) return;
             Unit u = __instance.parentUnit;
-            if (u == null || u != TargetCamPanel.LastHitUnit || Time.time - TargetCamPanel.LastHitTime > 2f) return;
+            if (u == null || u != HitNotes.LastHitUnit || Time.time - HitNotes.LastHitTime > 2f) return;
             KillFeed.OnCrit(u, KillFeed.PartName(__instance.name));
         }
     }
