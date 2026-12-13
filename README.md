@@ -25,7 +25,6 @@ All keys can be changed in the settings (`BepInEx\config\nowt.*.cfg`, or F1 in g
 | H | Show / hide objective markers |
 | N | Cycle minimap zoom (2 / 4 / 8 / 16 km) |
 | F9 | Write a HUD debug dump to the log |
-| . (period) | Show your next missile in flight on the missile camera (after the last one, close it) |
 
 ### Weapons and menus (NOWT-Tweaks)
 | Control | Action |
