@@ -460,6 +460,16 @@ namespace NOWT.UI
             }
         }
 
+        private const float LabelStep = 18f;
+        private readonly List<Rect> placed = new List<Rect>();
+
+        private bool LabelHits(float x, float w, float y)
+        {
+            var r = new Rect(x, y - LabelStep / 2f + 1f, w, LabelStep - 2f);
+            foreach (Rect o in placed) if (o.Overlaps(r)) return true;
+            return false;
+        }
+
         private void Objectives(Vector3 me, float mpp, float hdg)
         {
             int used = 0;
@@ -481,9 +491,18 @@ namespace NOWT.UI
                 float w = Mathf.Min(o.Label.preferredWidth + 4f, 150f);
                 bool left = p.x > MapW - w - 20f; // label on the left when near the right edge
                 o.Card.pivot = new Vector2(left ? 1f : 0f, 0.5f);
-                o.Card.anchoredPosition = new Vector2(left ? -12f : 12f, 0f);
+                // Labels pinned to the same stretch of edge pile up: step this one up or down until it clears the others.
+                float x0 = left ? p.x - 12f - w : p.x + 12f, dy = 0f;
+                for (int k = 0; k < 7; k++)
+                {
+                    dy = (k + 1) / 2 * LabelStep * (k % 2 == 1 ? 1f : -1f);
+                    if (!LabelHits(x0, w, p.y + dy)) break;
+                }
+                placed.Add(new Rect(x0, p.y + dy - LabelStep / 2f, w, LabelStep));
+                o.Card.anchoredPosition = new Vector2(left ? -12f : 12f, dy);
                 o.Card.sizeDelta = new Vector2(w, 18f);
             }
+            placed.Clear();
             for (int i = used; i < objectives.Count; i++)
                 if (objectives[i].Rt.gameObject.activeSelf) objectives[i].Rt.gameObject.SetActive(false);
         }

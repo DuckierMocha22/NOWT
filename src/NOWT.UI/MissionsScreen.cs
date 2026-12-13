@@ -278,7 +278,7 @@ namespace NOWT.UI
         }
 
         /// <summary>A small outline button that fits its text with tight padding (the user folder's).</summary>
-        private static HangarScreen.SBtn SmallBtn(Transform p, string name, float x, string text, Action click)
+        internal static HangarScreen.SBtn SmallBtn(Transform p, string name, float x, string text, Action click)
         {
             HangarScreen.SBtn b = HangarScreen.MakeBtn(p, name, x, 100, 40, text, false, click, size: 11f);
             b.padL = b.padR = 14f;
@@ -288,7 +288,7 @@ namespace NOWT.UI
         }
 
         /// <summary>A key cap in a dim tube with its action after it; returns the right edge.</summary>
-        private static float KeyHint(Transform p, float x, string key, string what)
+        internal static float KeyHint(Transform p, float x, string key, string what)
         {
             Image cap = SS.NBtn(p, "Cap", x, 13, 40, 30, out Neon n);
             n.SetTube(S.Edge, S.Edge, 0f);

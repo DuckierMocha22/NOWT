@@ -1498,7 +1498,7 @@ namespace NOWT.UI
                 u.row = r;
                 u.label.text = r.Label;
                 float lw = Mathf.Min(u.label.GetPreferredValues(r.Label).x + 4, 400);
-                u.label.rectTransform.sizeDelta = new Vector2(lw, 26);
+                u.label.rectTransform.sizeDelta = new Vector2(lw, 38);
                 float cx = 22 + lw + 8;
                 u.holdChip.gameObject.SetActive(r.Hold);
                 if (r.Hold) { u.holdChip.rectTransform.anchoredPosition = new Vector2(cx, -15); cx += 48; }
@@ -1512,7 +1512,7 @@ namespace NOWT.UI
                 u.warn.text = warn ?? "";
                 float h = warn != null ? 62 : 46;
                 MenuKit.Move(u.rt, 0, y, 960, h);
-                MenuKit.Move(u.label.rectTransform, 22, warn != null ? 4 : 10, lw, 26);
+                MenuKit.Move(u.label.rectTransform, 22, warn != null ? 0 : 4, lw, 38);
                 u.holdChip.rectTransform.anchoredPosition = new Vector2(u.holdChip.rectTransform.anchoredPosition.x, warn != null ? -9 : -15);
                 u.nowtChip.rectTransform.anchoredPosition = new Vector2(u.nowtChip.rectTransform.anchoredPosition.x, warn != null ? -9 : -15);
                 foreach (SlotUi s in u.slots) s.bg.rectTransform.anchoredPosition = new Vector2(s.bg.rectTransform.anchoredPosition.x, -(h - 36) / 2);
