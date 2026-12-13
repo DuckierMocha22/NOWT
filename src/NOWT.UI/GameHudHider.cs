@@ -33,7 +33,7 @@ namespace NOWT.UI
             "MachIndicator", "GIndicators", "FuelGauge", "ThrottleGauge", "Bearing", "ArtificialHorizon",
             "StatusGauges", "CountermeasureIndicator", "WeaponIndicator", "PylonIndicator",
             "NozzleGauge", "RPMGauge", "PropGauge", "CustomAxis1Gauge", "WingAngleGauge",
-            "GearIndicator", // replaced by GearCard; its voice warnings keep playing
+            "GearIndicator", // replaced by SystemsLine; its voice warnings keep playing
         };
 
         private static readonly FieldInfo AppTypeField = AccessTools.Field(typeof(HUDApp), "type");

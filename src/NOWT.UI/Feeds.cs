@@ -21,9 +21,6 @@ namespace NOWT.UI
         public static bool Active { get; private set; }
         public static bool Visible { get; private set; }
 
-        /// <summary>Top of the game message stack (reference px above the screen bottom); 0 while nothing shows.</summary>
-        public static float MessagesTop => Visible && messages != null ? messages.Top : 0f;
-
         private static GameObject root;
         private static KillLog killLog;
         private static GameMessages messages;

@@ -15,6 +15,7 @@ namespace NOWT.UI
 
         private static GameObject root;
         private static ThrottleBar throttle;
+        private static HeadingTape headingTape;
         private static WeaponsPanel weapons;
         private static MinimapFrame minimap;
         private static ImpactCamPanel impactCam;
@@ -26,9 +27,8 @@ namespace NOWT.UI
         private static RangeBar rangeBar;
         private static ActionLog actionLog;
         private static CapacitorCard capacitor;
-        private static GearCard gear;
+        private static SystemsLine systems;
         private static NozzleCard nozzle;
-        private static BrakeCard brake;
         private static ObjectiveMarkers objectives;
         private static MissileRadar missileRadar;
         private static MinimapV2 minimapV2;
@@ -67,16 +67,13 @@ namespace NOWT.UI
                 bombSight.Update(ac);
                 rangeBar.Update(); // sets the can't-fire cue NOWT-MouseFlight's crosshair shows
                 throttle.Update(ac);
+                headingTape.Update(ac);
                 flightData.Update(ac);
                 funds.Update();
                 weapons.Update(ac);
-                capacitor.Update(ac, weapons.TilesRight, weapons.TilesTop);
-                // Countermeasure row, then the nozzle card, then the gear card, left to right: each moves right
-                // only when the one before it has grown into its spot (CNO-EVIL adds chaff and decoy tiles).
-                nozzle.Update(ac, weapons.TilesRight);
-                gear.Update(ac, Mathf.Max(weapons.TilesRight + NozzleCard.HudGap,
-                    nozzle.Right >= 0f ? nozzle.Right + NozzleCard.GapToGear : 0f));
-                brake.Update(ac);
+                capacitor.Update(ac);
+                nozzle.Update(ac);
+                systems.Update(ac);
                 objectives.Update(ac);
                 if (Plugin.Cfg.HudMinimapV2.Value)
                 {
@@ -91,7 +88,6 @@ namespace NOWT.UI
                     minimap.Update(ac);
                 }
                 missileRadar.Update(ac);
-                damage.Lift = Feeds.MessagesTop - bottomInset; // the diagram sits above the game message stack while it shows (its slot is in the bottom dock)
                 damage.Update(ac);
                 killFeed.Update();
                 actionLog.Update();
@@ -164,16 +160,16 @@ namespace NOWT.UI
             bombSight = new BombSight(t);
             throttle = new ThrottleBar(t);
             flightData = new FlightDataPanel(t);
+            nozzle = new NozzleCard(flightData.SpeedBlock);
             funds = new FundsCounter(t);
-            capacitor = new CapacitorCard(t);
-            brake = new BrakeCard(t);
             objectives = new ObjectiveMarkers(t);
             // Panels along the bottom edge live in a dock that rises when another mod draws along the bottom
             // (NO Aces High's health bars), so they never sit under it.
             bottomDock = Dock(t, "BottomDock");
+            headingTape = new HeadingTape(bottomDock);
             weapons = new WeaponsPanel(bottomDock);
-            gear = new GearCard(bottomDock);
-            nozzle = new NozzleCard(bottomDock);
+            capacitor = new CapacitorCard(bottomDock);
+            systems = new SystemsLine(bottomDock);
             minimap = new MinimapFrame(bottomDock);
             minimapV2 = new MinimapV2(bottomDock);
             damage = new StatusDisplayMover(bottomDock);

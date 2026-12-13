@@ -485,6 +485,10 @@ namespace NOWT.UI
         {
             var t = S.Label(p, name, face, size, c, x, y, w, h, 0f, a);
             t.overflowMode = TextOverflowModes.Ellipsis;
+            // Saira's line is 1.57 em tall, more than many of these boxes; with Ellipsis a first line that
+            // doesn't fit vertically draws nothing. Equal negative top/bottom margins give it headroom
+            // without moving the midline, and it still ellipsizes horizontally.
+            t.margin = new Vector4(0f, -size, 0f, -size);
             return t;
         }
 

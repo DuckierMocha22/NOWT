@@ -3,6 +3,7 @@ using System.IO;
 using BepInEx;
 using TMPro;
 using UnityEngine;
+using UnityEngine.TextCore.LowLevel;
 using UnityEngine.UI;
 
 namespace NOWT.UI
@@ -35,13 +36,14 @@ namespace NOWT.UI
         public static readonly Color Red = new Color32(0xE0, 0x6A, 0x3A, 255);
         public static readonly Color Blue = new Color32(0x6F, 0xA8, 0xDC, 255);
 
-        public enum Face { Wide, Text, TextMedium, TextBold }
+        public enum Face { Wide, Text, TextMedium, TextBold, Mono }
 
         private static readonly string[] Files =
-            { "Michroma-Regular.ttf", "SairaSemiCondensed-Regular.ttf", "SairaSemiCondensed-Medium.ttf", "SairaSemiCondensed-SemiBold.ttf" };
-        private static readonly TMP_FontAsset[] fonts = new TMP_FontAsset[4];
-        private static readonly Font[] sources = new Font[4]; // kept alive: the dynamic atlases read from them
-        private static readonly bool[] tried = new bool[4];
+            { "Michroma-Regular.ttf", "SairaSemiCondensed-Regular.ttf", "SairaSemiCondensed-Medium.ttf", "SairaSemiCondensed-SemiBold.ttf",
+              "B612Mono-Regular.ttf" }; // Mono: the flight HUD (style B, collimated)
+        private static readonly TMP_FontAsset[] fonts = new TMP_FontAsset[5];
+        private static readonly Font[] sources = new Font[5]; // kept alive: the dynamic atlases read from them
+        private static readonly bool[] tried = new bool[5];
 
         public static TMP_FontAsset FontFor(Face f)
         {
@@ -67,7 +69,10 @@ namespace NOWT.UI
                 if (!File.Exists(path) || new FileInfo(path).Length != s.Length)
                     using (FileStream o = File.Create(path)) s.CopyTo(o);
                 var font = new Font(path); // a path loads the font file itself (Unity's Internal_CreateFontFromPath)
-                TMP_FontAsset fa = TMP_FontAsset.CreateFontAsset(font);
+                // The default (1024 atlas, 90 pt, one atlas) holds ~80 glyphs: once full, new characters drew blank.
+                // 2048 atlases at 64 pt with multi-atlas on never run out.
+                TMP_FontAsset fa = TMP_FontAsset.CreateFontAsset(font, 64, 6, GlyphRenderMode.SDFAA, 2048, 2048,
+                    AtlasPopulationMode.Dynamic, true);
                 if (fa == null || !fa.HasCharacter('A', false, true))
                 {
                     Plugin.Log.LogWarning($"Sortie font {file} didn't load (no glyphs). Using the game's font.");
@@ -76,6 +81,9 @@ namespace NOWT.UI
                 fa.name = Path.GetFileNameWithoutExtension(file) + " SDF (NOWT)";
                 if (Ui.Font != null && fa.fallbackFontAssetTable != null) fa.fallbackFontAssetTable.Add(Ui.Font);
                 sources[i] = font;
+                font.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+                fa.hideFlags |= HideFlags.DontUnloadUnusedAsset;
+                UnityEngine.Object.DontDestroyOnLoad(font);
                 UnityEngine.Object.DontDestroyOnLoad(fa);
                 Plugin.Log.LogInfo($"Sortie font loaded: {file}.");
                 return fa;
