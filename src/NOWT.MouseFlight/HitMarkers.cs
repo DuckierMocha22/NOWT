@@ -162,7 +162,7 @@ namespace NOWT.MouseFlight
     {
         private static void Prefix(Unit hitUnit)
         {
-            if (hitUnit != null) HitMarkers.OnHit();
+            if (hitUnit != null && Plugin.On) HitMarkers.OnHit();
         }
     }
 }

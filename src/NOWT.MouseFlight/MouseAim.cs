@@ -38,6 +38,7 @@ namespace NOWT.MouseFlight
         {
             aircraft = null;
             var cfg = Plugin.Cfg;
+            if (!Plugin.On) return "module switched off (Mods tab)";
             if (!cfg.Enabled.Value) return "disabled (F8)";
             if (GameManager.gameState != GameState.SinglePlayer && GameManager.gameState != GameState.Multiplayer)
                 return $"game state is {GameManager.gameState}";
