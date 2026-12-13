@@ -45,6 +45,7 @@ namespace NOWT.MouseFlight
         public static bool AppliesTo(Aircraft ac)
         {
             if (!Enabled || !Plugin.AllowedHere() || ac == null) return false;
+            if (ModCompat.GroundControl.CommanderActive) return false; // its RTS camera owns the wheel
             if (!GameManager.IsLocalAircraft(ac)) return false;
             // Helicopters: the game's collective is the same throttle input (0..1, already
             // un-inverted by the game), and they have no afterburner, so the wheel just steps it.
@@ -192,7 +193,7 @@ namespace NOWT.MouseFlight
 
         public static void Draw()
         {
-            if (Event.current.type != EventType.Repaint || !IsLive || !Plugin.Cfg.ShowThrottleReadout.Value || Cursor.visible || ModCompat.UiPlus.OwnsHud) return;
+            if (Event.current.type != EventType.Repaint || !IsLive || !Plugin.Cfg.ShowThrottleReadout.Value || Cursor.visible || ModCompat.AcesHigh.IntroCinematic || ModCompat.UiPlus.OwnsHud) return;
             if (style == null)
                 style = new GUIStyle(GUI.skin.label) { fontSize = 18, fontStyle = FontStyle.Bold, alignment = TextAnchor.MiddleLeft };
             string text = Hovering
