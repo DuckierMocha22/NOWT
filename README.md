@@ -44,6 +44,8 @@ off with "8. Crosshair > Show Flight Path Marker" in `nowt.mouseflight.cfg`.
 | Esc | Go back one step in menus |
 | Mouse Wheel / Left-drag on the big map | Zoom / pan the map (when the game's binds are missing) |
 
+G effects show in every view, not just the cockpit, and build up gradually: the edges close in, then the colour drains, then the picture dims to black (**3. Pilot** in `nowt.tweaks.cfg`).
+
 ### Missile locks (NOWT-LockOverhaul)
 Heat-seeking and radar missiles need a lock before they fire. Delete `NOWT.LockOverhaul.dll` to keep the game's own firing.
 
