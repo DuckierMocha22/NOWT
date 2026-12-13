@@ -25,6 +25,7 @@ All keys can be changed in the settings (`BepInEx\config\nowt.*.cfg`, or F1 in g
 | H | Show / hide objective markers |
 | N | Cycle minimap zoom (2 / 4 / 8 / 16 km) |
 | F9 | Write a HUD debug dump to the log |
+| . (period) | Show your next missile in flight on the missile camera (after the last one, close it) |
 
 ### Weapons and menus (NOWT-Tweaks)
 | Control | Action |
@@ -45,6 +46,28 @@ Heat-seeking and radar missiles need a lock before they fire. Delete `NOWT.LockO
 
 Flares throw a heat lock off for a moment (firing then wastes the missile), low targets are harder to lock, and
 enemy radar locks on you show on the missile radar.
+
+## Missile camera
+
+When you launch a missile, a live picture from it opens at the top of the screen, left of the target camera:
+brackets on the missile's target, the range and time to impact, and the missile's speed. When it hits (HIT) or is
+gone (SIGNAL LOST) the picture holds for 2 seconds, then shows your next missile in flight or closes. In
+`nowt.ui.cfg` (or the NOWT settings page, Mods tab):
+
+| Setting | What it does |
+|---|---|
+| Missile Camera Panel | Turns the panel on or off. |
+| Missile Camera Key | Steps to your next missile in flight (default `.`). |
+| Missile Camera Follows New Launches | Off: the panel opens only with the key. |
+| Camera Panel Frame Rate | Most pictures a second the missile camera renders, default 30. |
+| Missile Camera View | Seeker (out of the nose) or Chase (behind and above). |
+| Missile Camera Field Of View / Resolution / Draw Distance | Picture zoom, size and how far it draws. Lower resolution and distance cost less. |
+
+The picture looks like the cockpit's target screen: it is drawn like the game's target camera, with the same boxed
+screen text. The camera renders only while the panel shows a missile in flight.
+
+**Target Camera Hides Your Aircraft** (on by default) keeps your own wings and fuselage out of the target camera's
+picture, on the HUD panel and the cockpit screen, so they can't block the target and turn the picture dark grey.
 
 ## Screen shapes (ultrawide, 16:10, 4:3)
 
@@ -74,3 +97,13 @@ tested without the game; CI runs these tests on every pull request:
 ```
 dotnet test tests/NOWT.Tests
 ```
+
+## Credits
+
+The missile camera panel builds on ideas from two other Nuclear Option mods:
+
+- [Missile Cam](https://github.com/Talamander/no-missile-cam) by Talamander (MIT licence): finding your own
+  missiles in flight by owner id and holding the view after an impact.
+- Missile Screen by byt[0]rpilot ([source](https://github.com/the-cat-d/MissileScreen)): a camera riding the missile,
+  shown on a screen with the target boxed over it. Missile Screen has no licence, so NOWT uses it as a design
+  reference only and copies none of its code.
