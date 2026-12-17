@@ -4,7 +4,7 @@ namespace NOWT.UI
 {
     /// <summary>
     /// The NOWT HUD: a layer on NOWT-Core's HUD canvas (1920x1080 reference, as designed) holding the
-    /// throttle, weapons, minimap frame and target camera. (The mouse-aim crosshair is NOWT-MouseFlight's.) Shown in the cockpit (first
+    /// throttle, weapons, minimap frame and missile impact camera. (The mouse-aim crosshair is NOWT-MouseFlight's.) Shown in the cockpit (first
     /// person) and chase (third person) views of your own aircraft; the target camera only in third
     /// person, since the cockpit's own screen shows it in first person.
     /// </summary>
@@ -15,9 +15,11 @@ namespace NOWT.UI
 
         private static GameObject root;
         private static ThrottleBar throttle;
+        private static HeadingTape headingTape;
         private static WeaponsPanel weapons;
         private static MinimapFrame minimap;
-        private static TargetCamPanel targetCam;
+        private static ImpactCamPanel impactCam;
+        private static RectTransform impactLayer; // its own layer: it stays up in every view but the cinematic one
         private static FlightDataPanel flightData;
         private static FundsCounter funds;
         private static StatusDisplayMover damage;
@@ -25,9 +27,8 @@ namespace NOWT.UI
         private static RangeBar rangeBar;
         private static ActionLog actionLog;
         private static CapacitorCard capacitor;
-        private static GearCard gear;
+        private static SystemsLine systems;
         private static NozzleCard nozzle;
-        private static BrakeCard brake;
         private static ObjectiveMarkers objectives;
         private static MissileRadar missileRadar;
         private static MinimapV2 minimapV2;
@@ -48,6 +49,7 @@ namespace NOWT.UI
             if (failed) return;
             try
             {
+                UpdateImpactCam();
                 bool show = ShouldShow(out Aircraft ac, out bool firstPerson);
                 ActionLog.SyncGameBox(show);
                 if (!show)
@@ -65,16 +67,13 @@ namespace NOWT.UI
                 bombSight.Update(ac);
                 rangeBar.Update(); // sets the can't-fire cue NOWT-MouseFlight's crosshair shows
                 throttle.Update(ac);
+                headingTape.Update(ac);
                 flightData.Update(ac);
                 funds.Update();
                 weapons.Update(ac);
-                capacitor.Update(ac, weapons.TilesRight, weapons.TilesTop);
-                // Countermeasure row, then the nozzle card, then the gear card, left to right: each moves right
-                // only when the one before it has grown into its spot (CNO-EVIL adds chaff and decoy tiles).
-                nozzle.Update(ac, weapons.TilesRight);
-                gear.Update(ac, Mathf.Max(weapons.TilesRight + NozzleCard.HudGap,
-                    nozzle.Right >= 0f ? nozzle.Right + NozzleCard.GapToGear : 0f));
-                brake.Update(ac);
+                capacitor.Update(ac);
+                nozzle.Update(ac);
+                systems.Update(ac);
                 objectives.Update(ac);
                 if (Plugin.Cfg.HudMinimapV2.Value)
                 {
@@ -89,12 +88,10 @@ namespace NOWT.UI
                     minimap.Update(ac);
                 }
                 missileRadar.Update(ac);
-                damage.Lift = Feeds.MessagesTop - bottomInset; // the diagram sits above the game message stack while it shows (its slot is in the bottom dock)
                 damage.Update(ac);
                 killFeed.Update();
                 actionLog.Update();
                 aces.Update(); // NO Aces High's gauge and health bars, restyled
-                targetCam.Update(ac, thirdPerson: !firstPerson);
                 GameHudHider.Hide();
             }
             catch (System.Exception e)
@@ -163,16 +160,16 @@ namespace NOWT.UI
             bombSight = new BombSight(t);
             throttle = new ThrottleBar(t);
             flightData = new FlightDataPanel(t);
+            nozzle = new NozzleCard(flightData.SpeedBlock);
             funds = new FundsCounter(t);
-            capacitor = new CapacitorCard(t);
-            brake = new BrakeCard(t);
             objectives = new ObjectiveMarkers(t);
             // Panels along the bottom edge live in a dock that rises when another mod draws along the bottom
             // (NO Aces High's health bars), so they never sit under it.
             bottomDock = Dock(t, "BottomDock");
+            headingTape = new HeadingTape(bottomDock);
             weapons = new WeaponsPanel(bottomDock);
-            gear = new GearCard(bottomDock);
-            nozzle = new NozzleCard(bottomDock);
+            capacitor = new CapacitorCard(bottomDock);
+            systems = new SystemsLine(bottomDock);
             minimap = new MinimapFrame(bottomDock);
             minimapV2 = new MinimapV2(bottomDock);
             damage = new StatusDisplayMover(bottomDock);
@@ -181,11 +178,47 @@ namespace NOWT.UI
             aces = new AcesHud(t);
             rangeBar = new RangeBar(t);
             killFeed = new KillFeed(t);
-            // The target camera hangs from the top centre; its dock drops when another mod draws there
+            // The impact camera hangs from the top centre; its dock drops when another mod draws there
             // (NO Aces High's threat gauge).
             topDock = Dock(t, "TopDock");
-            targetCam = new TargetCamPanel(topDock);
             Plugin.Log.LogInfo($"HUD built (font: {(Ui.Font != null ? Ui.Font.name : "none")}).");
+        }
+
+        /// <summary>
+        /// The missile / kill camera, on its own layer: shown in every camera view of your live aircraft (cockpit,
+        /// chase, orbit, free, ...) except the cinematic TV camera, under the same other rules as the HUD.
+        /// </summary>
+        private static void UpdateImpactCam()
+        {
+            if (!ImpactCamAllowed(out Aircraft ac))
+            {
+                if (impactLayer != null && impactLayer.gameObject.activeSelf)
+                {
+                    impactCam.Close();
+                    impactLayer.gameObject.SetActive(false);
+                }
+                return;
+            }
+            if (impactLayer == null)
+            {
+                impactLayer = HudCanvas.Layer("NOWT.ImpactCam", 0);
+                impactCam = new ImpactCamPanel(impactLayer);
+            }
+            if (!impactLayer.gameObject.activeSelf) impactLayer.gameObject.SetActive(true);
+            impactLayer.offsetMax = new Vector2(0f, -topInset); // clear of NO Aces High's threat gauge, like the top dock
+            impactCam.Update(ac);
+        }
+
+        private static bool ImpactCamAllowed(out Aircraft ac)
+        {
+            ac = null;
+            if (!Plugin.Cfg.NewHud.Value || ModCompat.UiPlus.OwnsHud || !Plugin.AllowedHere()) return false;
+            if (ModCompat.GroundControl.CommanderActive || ModCompat.AcesHigh.IntroCinematic) return false;
+            if (DynamicMap.mapMaximized || GameplayUI.GameIsPaused || PlayerSettings.cinematicMode) return false;
+            var csm = SceneSingleton<CameraStateManager>.i;
+            if (csm == null || csm.currentState == null) return false;
+            if (csm.currentState == csm.TVState || csm.currentState == csm.encyclopediaState || csm.currentState == csm.selectionState) return false;
+            return GameManager.GetLocalAircraft(out ac) && ac != null && !ac.disabled;
         }
 
         /// <summary>A full-size container whose bottom or top edge moves in to clear another mod's HUD piece.</summary>

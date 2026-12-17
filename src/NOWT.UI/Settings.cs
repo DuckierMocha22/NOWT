@@ -7,9 +7,9 @@ namespace NOWT.UI
     internal class Settings
     {
         public ConfigEntry<bool> NewHud, HudFunds, HudMarkerSync, HudMissileRadar, HudRestyleAces, HudCnoTsd, HudMinimapV2, SpawnScreen, HangarScreen, ShowObjectiveMarkers;
-        public ConfigEntry<bool> HudTargetCam, HudMoveMinimap, HudHideGameWeapons, HudHideGameFlight, HudHideBackdrops, HudMoveDamage, HudDamageAlwaysOn,
-            HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudGameMessages, HudHeli, HudLaserSight, HudBombSight;
-        public ConfigEntry<float> MissileRadarRange, MinimapZoom;
+        public ConfigEntry<bool> HudMoveMinimap, HudHideGameWeapons, HudHideGameFlight, HudHideBackdrops, HudMoveDamage, HudDamageAlwaysOn,
+            HudHideGameThreats, HudHideGameCursors, HudKillFeed, HideJoinMessages, HudRangeBar, HudKillLog, HudActionLog, HudGameMessages, HudHeli, HudLaserSight, HudBombSight, HudImpactCam, HudKillCam;
+        public ConfigEntry<float> MissileRadarRange, MinimapZoom, ImpactCamRange;
         public ConfigEntry<KeyCode> MinimapZoomKey, ObjectiveMarkersKey, HudDumpKey;
         public ConfigEntry<bool> MainMenuWorld, ControlsScreen;
 
@@ -45,11 +45,15 @@ namespace NOWT.UI
             HudMarkerSync = cfg.Bind(h, "Fix Marker Wobble", true,
                 "Place the game's HUD elements that sit on world points (unit markers, hit markers, gun lead / CCIP / seeker, velocity vector, objective and airbase markers, runway outline, RWR icons) after the camera moves each frame. The game places them before, so they trail the camera by a frame and wobble when you swing the view fast.");
             NewHud = cfg.Bind(h, "New HUD", true,
-                "New HUD in chase and cockpit views: throttle bar, weapons and countermeasures, minimap frame, target camera (chase only).");
+                "New HUD in chase and cockpit views: throttle bar, weapons and countermeasures, minimap frame, missile impact camera.");
             HudFunds = cfg.Bind(h, "Show Funds", true,
-                "Your money at the top of the screen, right of the target camera. Changes show under it (green in, orange out), then slide up into it and it counts to the new total.");
-            HudTargetCam = cfg.Bind(h, "Target Camera Panel", true,
-                "Top-right panel showing the game's target camera picture of your locked target (chase view only; the cockpit already shows it).");
+                "Your money at the top of the screen, right of the impact camera. Changes show under it (green in, orange out), then slide up into it and it counts to the new total.");
+            HudImpactCam = cfg.Bind(h, "Missile Impact Camera", true,
+                "When one of your missiles closes on an aircraft, a panel at the top centre shows the last moments from just behind the missile, then the hit (or miss).");
+            HudKillCam = cfg.Bind(h, "Gun Kill Camera", true,
+                "When your guns hit an aircraft, the impact camera shows it from just short of it on your line of fire while the hits keep coming, and follows it down if it goes down.");
+            ImpactCamRange = cfg.Bind(h, "Missile Impact Camera Range", 500f,
+                new ConfigDescription("How close (metres) your missile must be to the aircraft it chases before the impact camera opens.", new AcceptableValueRange<float>(100f, 3000f)));
             HudMoveMinimap = cfg.Bind(h, "Move Minimap Into Frame", true, "Move and resize the game's minimap to fill the new bottom-right frame.");
             HudHideGameWeapons = cfg.Bind(h, "Hide Game Weapon Readout", true,
                 "Hide the game's own weapon and countermeasure readouts while the new HUD shows them.");

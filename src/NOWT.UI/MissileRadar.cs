@@ -90,40 +90,39 @@ namespace NOWT.UI
             header = Ui.Slant(root, "Header", Color.clear, Color.clear, 0f);
             header.Slant = 0f;
             Ui.Place(header.rectTransform, new Vector2(0, 1), new Vector2(0, 1), new Vector2(10, 0), new Vector2(200, 44));
-            line = Ui.Label(header.rectTransform, "Line", 22, Ui.CText, TextAlignmentOptions.Center, bold: true);
+            line = HudB.Label(header.rectTransform, "Line", 20, TextAlignmentOptions.Center);
             line.overflowMode = TextOverflowModes.Overflow;
             line.enableWordWrapping = false;
             Ui.Fill(line.rectTransform);
-            Ui.DropShadow(line);
 
             // Scope.
-            Image disc = Ui.Image(root, "Disc", Ui.CCard);
+            Image disc = Ui.Image(root, "Disc", new Color(4 / 255f, 14 / 255f, 8 / 255f, 0.6f));
             disc.sprite = Ui.BigDisc;
             Ui.Place(disc.rectTransform, new Vector2(0, 1), new Vector2(0.5f, 0.5f), Center, new Vector2(Disc, Disc));
-            rim = Ring(root, "Rim", RMax * 2f, 2f, new Color(1f, 1f, 1f, 0.35f));
-            Ring(root, "Ring2", RMax * 2f * 2f / 3f, 1f, Ui.CEdge);
-            Ring(root, "Ring1", RMax * 2f / 3f, 1f, Ui.CEdge);
+            rim = Ring(root, "Rim", RMax * 2f, 1.5f, HudB.InkDim);
+            Ring(root, "Ring2", RMax * 2f * 2f / 3f, 1f, HudB.InkFaint);
+            Ring(root, "Ring1", RMax * 2f / 3f, 1f, HudB.InkFaint);
 
             // Nose wedge (±30°) and the four tick marks.
-            Color wedge = new Color(1f, 1f, 1f, 0.10f), tick = new Color(1f, 1f, 1f, 0.45f);
+            Color wedge = new Color(HudB.Ink.r, HudB.Ink.g, HudB.Ink.b, 0.14f), tick = HudB.InkDim;
             foreach (float a in new[] { -30f, 30f }) Spoke(root, a, 0f, RMax, 1f, wedge);
             for (int i = 0; i < 4; i++) Spoke(root, i * 90f, RMax - 8f, RMax, 2f, tick);
 
             for (int i = 0; i < 3; i++)
             {
-                var l = Ui.Label(root, "RingLabel", 9, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.TopLeft, bold: true);
+                var l = HudB.Label(root, "RingLabel", 10, TextAlignmentOptions.TopLeft, 0.7f);
                 Ui.Place(l.rectTransform, new Vector2(0, 1), new Vector2(0, 1), Center + new Vector2(4, RMax * (i + 1) / 3f - 2f), new Vector2(30, 12));
                 ringLabels[i] = l;
             }
 
             for (int i = 0; i < dashes.Length; i++)
             {
-                dashes[i] = Ui.Image(root, "Dash", Ui.Orange);
+                dashes[i] = Ui.Image(root, "Dash", HudB.Ink);
                 Ui.Place(dashes[i].rectTransform, new Vector2(0, 1), new Vector2(0.5f, 0.5f), Center, new Vector2(1.5f, 4f));
             }
 
             // Your aircraft.
-            var own = Chevron.Make(root, "Own", Color.white, new Color(0.05f, 0.06f, 0.08f, 1f));
+            var own = Chevron.Make(root, "Own", HudB.Ink, HudB.Dark);
             Ui.Place(own.rectTransform, new Vector2(0, 1), new Vector2(0.5f, 0.5f), Center, new Vector2(16, 16));
 
             for (int i = 0; i < strobes.Length; i++) strobes[i] = MakeStrobe(root);
@@ -141,9 +140,9 @@ namespace NOWT.UI
         private static Strobe MakeStrobe(RectTransform parent)
         {
             var s = new Strobe { Pivot = Ui.Place(Ui.Rect("Ping", parent), new Vector2(0, 1), new Vector2(0.5f, 0.5f), Center, Vector2.zero) };
-            s.Bar = Ui.Image(s.Pivot, "Bar", Ui.Amber);
+            s.Bar = Ui.Image(s.Pivot, "Bar", HudB.Ink);
             Ui.Place(s.Bar.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 1f), new Vector2(0, RMax - 1f), new Vector2(5, 22));
-            s.Tag = Ui.Label(s.Pivot, "Tag", 10, Ui.Amber, TextAlignmentOptions.Center, bold: true, outline: true);
+            s.Tag = HudB.Label(s.Pivot, "Tag", 11, TextAlignmentOptions.Center);
             Ui.Place(s.Tag.rectTransform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0, RMax - 32f), new Vector2(14, 14));
             s.Pivot.gameObject.SetActive(false);
             return s;
@@ -170,13 +169,13 @@ namespace NOWT.UI
 
         private static Blip MakeBlip(RectTransform parent)
         {
-            var b = new Blip { Mark = Chevron.Make(parent, "Missile", Ui.Amber, new Color(0.05f, 0.06f, 0.08f, 1f)) };
+            var b = new Blip { Mark = Chevron.Make(parent, "Missile", HudB.InkDim, HudB.Dark) };
             Ui.Place(b.Mark.rectTransform, new Vector2(0, 1), new Vector2(0.5f, 0.5f), Center, new Vector2(18, 18));
             b.Label = Ui.Place(Ui.Rect("Label", parent), new Vector2(0, 1), new Vector2(0, 0.5f), Center, new Vector2(70, 16));
-            b.Chip = Ui.Image(b.Label, "Chip", new Color(1f, 1f, 1f, 0.16f));
-            b.Seeker = Ui.Label(b.Chip.rectTransform, "Seeker", 9, Ui.CText, TextAlignmentOptions.Center, bold: true);
+            b.Chip = Ui.Image(b.Label, "Chip", HudB.Tint);
+            b.Seeker = HudB.Label(b.Chip.rectTransform, "Seeker", 10, TextAlignmentOptions.Center);
             Ui.Fill(b.Seeker.rectTransform);
-            b.Dist = Ui.Label(b.Label, "Dist", 14, Ui.CText, TextAlignmentOptions.MidlineLeft, bold: true, outline: true);
+            b.Dist = HudB.Label(b.Label, "Dist", 14);
             return b;
         }
 
@@ -293,9 +292,9 @@ namespace NOWT.UI
             float tti = near.Closing > 1f ? near.Dist / near.Closing : float.PositiveInfinity;
             bool critical = tti < 5f || near.Active;
 
-            // Critical: the whole line turns orange (there is no frame to fill any more).
+            // Critical: the whole line goes full bright and the rim lights up.
             string text = critical ? OrangeHex : TextHex, label = critical ? OrangeHex : LabelHex;
-            rim.color = critical ? Ui.Orange : new Color(1f, 1f, 1f, 0.35f);
+            rim.color = critical ? HudB.Ink : HudB.InkDim;
             string tt = float.IsInfinity(tti) ? "--" : Mathf.Max(0, Mathf.RoundToInt(tti)).ToString();
             Ui.SetText(line, Line(label, entries.Count.ToString(), text, $"{Km(near.Dist)} KM", text, $"IMPACT {tt} S", label));
 
@@ -316,7 +315,7 @@ namespace NOWT.UI
 
                 b.Mark.rectTransform.anchoredPosition = p;
                 b.Mark.rectTransform.localEulerAngles = new Vector3(0, 0, -e.Heading);
-                b.Mark.Fill = isNear && !pinned ? Ui.Orange : Ui.Amber;
+                b.Mark.Fill = isNear && !pinned ? HudB.Ink : HudB.InkDim;
                 b.Mark.Hollow = pinned;
 
                 bool rightSide = p.x < Center.x; // label away from the centre line
@@ -325,12 +324,12 @@ namespace NOWT.UI
                 Ui.SetText(b.Dist, Km(e.Dist)); // before measuring it
 
                 Ui.SetText(b.Seeker, e.Active ? "ACT" : e.Seeker);
-                b.Chip.color = e.Active ? Ui.Orange : new Color(1f, 1f, 1f, 0.16f);
-                b.Seeker.color = e.Active ? Ui.CInk : Ui.CText;
+                b.Chip.color = e.Active ? HudB.Ink : HudB.Tint;
+                b.Seeker.color = e.Active ? HudB.Dark : HudB.Ink;
                 float chipW = 6f + b.Seeker.preferredWidth;
                 Ui.Place(b.Chip.rectTransform, new Vector2(rightSide ? 0 : 1, 0.5f), new Vector2(rightSide ? 0 : 1, 0.5f),
                     new Vector2(rightSide ? 0f : -(4f + b.Dist.preferredWidth), 0f), new Vector2(chipW, 13f));
-                b.Dist.color = isNear ? Ui.Orange : Ui.CText;
+                b.Dist.color = isNear ? HudB.Ink : HudB.InkDim;
                 b.Dist.alignment = rightSide ? TextAlignmentOptions.MidlineLeft : TextAlignmentOptions.MidlineRight;
                 Ui.Place(b.Dist.rectTransform, new Vector2(rightSide ? 0 : 1, 0.5f), new Vector2(rightSide ? 0 : 1, 0.5f),
                     new Vector2(rightSide ? chipW + 4f : 0f, 0f), new Vector2(40f, 16f));
@@ -351,7 +350,7 @@ namespace NOWT.UI
             }
         }
 
-        private static readonly string TextHex = Ui.Hex(Ui.CText), OrangeHex = Ui.Hex(Ui.Orange), LabelHex = "#FFFFFFCC";
+        private static readonly string TextHex = Ui.Hex(HudB.Ink), OrangeHex = Ui.Hex(HudB.Ink), LabelHex = Ui.Hex(HudB.InkDim);
 
         /// <summary>One header line: small "MSL", big count, big distance/state, small trailing word.</summary>
         private static string Line(string keyCol, string count, string countCol, string main, string mainCol, string tail, string tailCol)
@@ -377,9 +376,9 @@ namespace NOWT.UI
                 lockOn |= p.IsTarget;
             }
             if (radarLocks.Count > 0) any = lockOn = true;
-            rim.color = new Color(1f, 1f, 1f, 0.35f);
-            string state = Ui.Hex(lockOn ? Ui.Orange : any ? Ui.Amber : Ui.CDim);
-            Ui.SetText(line, Line(LabelHex, "0", "#FFFFFF73", any ? "RADAR" : "CLEAR", state, lockOn ? "LOCK" : any ? "PING" : "", LabelHex));
+            rim.color = lockOn ? HudB.Ink : HudB.InkDim;
+            string state = Ui.Hex(lockOn || any ? HudB.Ink : HudB.InkFaint);
+            Ui.SetText(line, Line(LabelHex, "0", Ui.Hex(HudB.InkFaint), any ? "RADAR" : "CLEAR", state, lockOn ? "LOCK" : any ? "PING" : "", LabelHex));
         }
 
         /// <summary>One strobe per emitter that pinged in the last 4 s, toward where it is now, fading out.</summary>
@@ -402,7 +401,7 @@ namespace NOWT.UI
                 s.Pivot.localEulerAngles = new Vector3(0, 0, -bearing);
                 s.Tag.rectTransform.localEulerAngles = new Vector3(0, 0, bearing); // keep the letter upright
 
-                Color c = p.IsTarget ? Ui.Orange : p.Detected ? Ui.Amber : new Color(1f, 1f, 1f, 0.55f);
+                Color c = p.IsTarget || p.Detected ? HudB.Ink : HudB.InkDim;
                 c.a *= 1f - age / PingLife;
                 s.Bar.color = c;
                 s.Tag.color = c;
@@ -421,7 +420,7 @@ namespace NOWT.UI
                 if (!s.Pivot.gameObject.activeSelf) s.Pivot.gameObject.SetActive(true);
                 s.Pivot.localEulerAngles = new Vector3(0, 0, -bearing);
                 s.Tag.rectTransform.localEulerAngles = new Vector3(0, 0, bearing);
-                Color c = Ui.Orange;
+                Color c = HudB.Ink;
                 c.a = pulse;
                 s.Bar.color = c;
                 s.Tag.color = c;
@@ -518,7 +517,7 @@ namespace NOWT.UI
             float size = Mathf.Min(r.width, r.height);
             Vector2 c = r.center + new Vector2(0f, -0.02f * size); // centre on the shape's middle
             Color outer = hollow ? fill : outline;
-            Color inner = hollow ? new Color(0.07f, 0.09f, 0.11f, 1f) : fill; // solid, so the outline colour doesn't show through
+            Color inner = hollow ? HudB.Dark : fill; // solid, so the outline colour doesn't show through
             Poly(vh, c, size, outer);
             Poly(vh, c, size * (hollow ? 0.5f : 0.72f), inner);
         }

@@ -1,91 +1,52 @@
+using TMPro;
 using UnityEngine;
-using UnityEngine.UI;
 
 namespace NOWT.UI
 {
     /// <summary>
-    /// Style C throttle, slim gauge (design 2026-12-04): a 34x277 dark card with an amber-outlined
-    /// afterburner box on top and a 12x220 bar below. 2px gaps every 15% cut through the bar (the card
-    /// shows through), and a caret on the left points at the current setting.
-    /// Top-left at (33, 440) on the 1920x1080 canvas.
+    /// Throttle in style B (board "Flight HUD · B Collimated"): a thin green line at x 268 from y 415 down 220 px,
+    /// beside the speed block. The top 32 px is the afterburner zone, marked by two short ticks and AB; a caret on
+    /// the left points at the setting, and THR with the percentage sits under the line. In afterburner the caret
+    /// sits in the AB zone and AB turns inverse.
     /// </summary>
     internal class ThrottleBar
     {
-        private const float BarX = 11, BarTop = 50, BarW = 12, BarH = 220, Gap = 2;
-        private static readonly float[] Cuts = { 15, 30, 45, 60, 75, 90 }; // percent
+        private const float X = 268, X0 = 238, Top = 415, H = 220, AbH = 32;
 
-        private readonly Image abFill;
-        private readonly RectTransform[] blockFill;
-        private readonly float[] blockLo, blockHi; // pixels up from the bar bottom
-        private readonly Triangle caret;
-        private float lastFill = -1f;
+        private readonly RectTransform caret;
+        private readonly TextMeshProUGUI pct;
+        private readonly HudB.Tag ab;
+        private float lastFrac = -1f;
         private bool lastAb;
 
         public ThrottleBar(Transform parent)
         {
-            RectTransform panel = Ui.Image(parent, "Throttle", Ui.CCard).rectTransform;
-            Ui.Place(panel, new Vector2(0, 1), new Vector2(0, 1), new Vector2(33, -440), new Vector2(34, 277));
-
-            // Afterburner box: 12x34, 6px down, 1px amber outline.
-            RectTransform box = Ui.Place(Ui.Rect("AB", panel), new Vector2(0, 1), new Vector2(0, 1), new Vector2(BarX, -6), new Vector2(BarW, 34));
-            abFill = Ui.Image(box, "Fill", Color.clear);
-            Ui.Fill(abFill.rectTransform, 1, 1, 1, 1);
-            Ui.Border(box, new Color(1f, 0.71f, 0.28f, 0.5f), 1f);
-
-            // Bar: blocks between the cuts, each with a dim track and a white fill that grows from its bottom.
-            RectTransform bar = Ui.Place(Ui.Rect("Bar", panel), new Vector2(0, 1), new Vector2(0, 1), new Vector2(BarX, -BarTop), new Vector2(BarW, BarH));
-            int n = Cuts.Length + 1;
-            blockFill = new RectTransform[n];
-            blockLo = new float[n];
-            blockHi = new float[n];
-            for (int i = 0; i < n; i++)
-            {
-                float lo = i == 0 ? 0f : Cuts[i - 1] / 100f * BarH + Gap / 2f;
-                float hi = i == n - 1 ? BarH : Cuts[i] / 100f * BarH - Gap / 2f;
-                blockLo[i] = lo;
-                blockHi[i] = hi;
-                Image track = Ui.Image(bar, "Track" + i, new Color(1f, 1f, 1f, 0.10f));
-                Ui.Place(track.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0, lo), new Vector2(BarW, hi - lo));
-                Image fill = Ui.Image(bar, "Fill" + i, Ui.CText);
-                blockFill[i] = Ui.Place(fill.rectTransform, Vector2.zero, Vector2.zero, new Vector2(0, lo), new Vector2(BarW, 0));
-            }
-
-            // Caret: 7x10 triangle pointing right, left of the bar.
-            caret = Ui.Rect("Caret", panel).gameObject.AddComponent<Triangle>();
-            caret.raycastTarget = false;
-            Ui.Place(caret.rectTransform, new Vector2(0, 1), new Vector2(0, 0.5f), new Vector2(2, -(BarTop + BarH)), new Vector2(7, 10));
+            // Local frame: origin at (X0, Top) on the board.
+            RectTransform root = HudB.ScreenBox(parent, "Throttle", X0, Top, 80, H + 30);
+            float x = X - X0;
+            HudB.Fill(root, "Line", x, 0, 1.5f, H);
+            HudB.Fill(root, "AbTop", x, 0, 8, 1.5f);
+            HudB.Fill(root, "AbBottom", x, AbH, 8, 1.5f);
+            ab = new HudB.Tag(root, "AB", 12, TextAlignmentOptions.MidlineLeft);
+            HudB.At(ab.Rect, x + 8 - 6, 4, 36, 18);
+            ab.Text.text = "AB";
+            ab.Fit();
+            caret = HudB.CaretAt(root, "Caret", x - 10, 0, 10, 14).rectTransform;
+            pct = HudB.LabelAt(root, "Pct", 12, x - 20, H + 8, 80, alpha: 0.85f);
         }
 
         public void Update(Aircraft ac)
         {
             ThrottleInfo.GetDisplay(ac, out float frac, out bool abOn);
-            float fill = (abOn ? 1f : Mathf.Clamp01(frac)) * BarH;
-            if (Mathf.Abs(fill - lastFill) < 0.1f && abOn == lastAb) return;
-            lastFill = fill;
+            frac = Mathf.Clamp01(frac);
+            if (Mathf.Abs(frac - lastFrac) < 0.002f && abOn == lastAb) return;
+            lastFrac = frac;
             lastAb = abOn;
 
-            for (int i = 0; i < blockFill.Length; i++)
-            {
-                float h = Mathf.Clamp(fill - blockLo[i], 0f, blockHi[i] - blockLo[i]);
-                blockFill[i].sizeDelta = new Vector2(BarW, h);
-            }
-            caret.rectTransform.anchoredPosition = new Vector2(2, -(BarTop + BarH - fill));
-            caret.color = abOn ? Ui.Amber : Ui.CText;
-            abFill.color = abOn ? Ui.Amber : new Color(1f, 0.71f, 0.28f, 0.10f);
-        }
-
-        /// <summary>Solid triangle pointing right, filling its rect.</summary>
-        private class Triangle : MaskableGraphic
-        {
-            protected override void OnPopulateMesh(VertexHelper vh)
-            {
-                vh.Clear();
-                Rect r = GetPixelAdjustedRect();
-                vh.AddVert(new Vector3(r.xMin, r.yMin), color, Vector2.zero);
-                vh.AddVert(new Vector3(r.xMin, r.yMax), color, Vector2.zero);
-                vh.AddVert(new Vector3(r.xMax, r.center.y), color, Vector2.zero);
-                vh.AddTriangle(0, 1, 2);
-            }
+            float y = abOn ? AbH / 2f : H - frac * (H - AbH);
+            caret.anchoredPosition = new Vector2(X - X0 - 10, -(y - 7));
+            Ui.SetText(pct, "THR " + Mathf.RoundToInt(frac * 100f));
+            ab.SetInverse(abOn);
         }
     }
 }

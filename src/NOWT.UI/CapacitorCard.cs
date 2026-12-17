@@ -5,86 +5,50 @@ using UnityEngine.UI;
 namespace NOWT.UI
 {
     /// <summary>
-    /// Style C capacitor (design artboard CCapacitor): a 320x62 slanted card beside the countermeasure
-    /// tiles, above the weapon cards. "CAPACITOR" + state on top, big kJ number and 16 charge segments
-    /// below. Segments and number turn orange when the capacitor can barely supply power, the top edge
-    /// amber when full or discharging. Only shown when the aircraft has an energy weapon (PowerSupply
-    /// users &gt; 0); replaces the game's top-right ChargeIndicator bar.
+    /// Capacitor in style B (board "Flight HUD · B Collimated"): one line over the weapons at (860, 947), 200 wide:
+    /// CAP, a thin outlined bar filled to the charge, and the charge in kJ. CAP turns inverse when the capacitor can
+    /// barely supply power. Only shown when the aircraft has an energy weapon (PowerSupply users &gt; 0); replaces the
+    /// game's top-right ChargeIndicator bar (hidden by GameHudHider). Lives in the bottom dock.
     /// </summary>
     internal class CapacitorCard
     {
-        private const int Segs = 16;
-        private const float W = 320, H = 62, Scale = 0.75f;
+        private const float X = 860, Y = 947, W = 200, H = 18;
+        private const float BarX = 46, BarW = 104, BarH = 8;
 
-        private readonly SlantCard card;
-        private readonly TextMeshProUGUI state, kj;
-        private readonly Image[] segs = new Image[Segs];
-        private float lastCharge = -1f, firingUntil;
+        private readonly RectTransform root;
+        private readonly HudB.Tag cap;
+        private readonly TextMeshProUGUI kj;
+        private readonly Image fill;
 
         public CapacitorCard(Transform parent)
         {
-            card = Ui.Slant(parent, "Capacitor", Ui.CCardStrong, Ui.CEdge, 0f);
-            card.Slant = 0f; // straight card (design: no tilt)
-            // Fixed spot from the design board, pinned by its top-left corner and drawn at 75%.
-            Ui.PlaceDesign(card.rectTransform, new Vector2(1, 1), new Vector2(0, 1), 1616.5f, 285f, W, H); // design: top right, just above the damage diagram; follows the right edge
-            card.rectTransform.localScale = new Vector3(Scale, Scale, 1f);
-            RectTransform rt = card.rectTransform;
+            root = HudB.ScreenBox(parent, "Capacitor", X, Y, W, H, bottom: true);
+            cap = new HudB.Tag(root, "Cap", 13, TextAlignmentOptions.Midline);
+            HudB.At(cap.Rect, -6, 0, 10, H);
+            cap.Set("CAP", false, false, 6);
 
-            var title = Ui.Label(rt, "Title", 11, Ui.CDim, TextAlignmentOptions.TopLeft, bold: true);
-            title.characterSpacing = 14;
-            title.text = "CAPACITOR";
-            Ui.Fill(title.rectTransform, 18, 9, 16, 0);
-            state = Ui.Label(rt, "State", 11, Ui.CDim, TextAlignmentOptions.TopRight, bold: true);
-            state.characterSpacing = 10;
-            Ui.Fill(state.rectTransform, 18, 9, 16, 0);
+            HudB.LinesAt(root, "Bar", 0, 0, W, H, 1f).Add(true,
+                new Vector2(BarX, (H - BarH) / 2f), new Vector2(BarX + BarW, (H - BarH) / 2f),
+                new Vector2(BarX + BarW, (H + BarH) / 2f), new Vector2(BarX, (H + BarH) / 2f));
+            fill = HudB.Fill(root, "Fill", BarX + 2, (H - BarH) / 2f + 2, BarW - 4, BarH - 4);
 
-            kj = Ui.Label(rt, "kJ", 34, Ui.CText, TextAlignmentOptions.BottomLeft, bold: true);
-            kj.overflowMode = TextOverflowModes.Overflow;
-            Ui.Place(kj.rectTransform, Vector2.zero, Vector2.zero, new Vector2(18, 4), new Vector2(92, 36));
-
-            // 16 segments, 3px gaps, 16px tall, from x=124 to the right padding.
-            float x0 = 18 + 92 + 14, w = W - 16 - x0;
-            float sw = (w - (Segs - 1) * 3f) / Segs;
-            for (int i = 0; i < Segs; i++)
-            {
-                segs[i] = Ui.Image(rt, "Seg" + i, Color.clear);
-                Ui.Place(segs[i].rectTransform, Vector2.zero, Vector2.zero, new Vector2(x0 + i * (sw + 3f), 12), new Vector2(sw, 16));
-            }
-            card.gameObject.SetActive(false);
+            kj = HudB.LabelAt(root, "kJ", 13, BarX + BarW + 10, 0, W - BarX - BarW - 10, TextAlignmentOptions.MidlineLeft);
+            kj.rectTransform.sizeDelta = new Vector2(kj.rectTransform.sizeDelta.x, H);
+            root.gameObject.SetActive(false);
         }
 
-        /// <summary>tilesRight/tilesY: where the countermeasure row ends (canvas px from bottom-left).</summary>
-        public void Update(Aircraft ac, float tilesRight, float tilesTop)
+        public void Update(Aircraft ac)
         {
             PowerSupply ps = ac.GetPowerSupply();
             bool show = ps != null && ps.Users > 0;
-            if (card.gameObject.activeSelf != show) card.gameObject.SetActive(show);
-            if (!show) { lastCharge = -1f; return; }
-
+            if (root.gameObject.activeSelf != show) root.gameObject.SetActive(show);
+            if (!show) return;
 
             float frac = Mathf.Clamp01(ps.GetCharge());
-            if (lastCharge >= 0f && frac < lastCharge - 0.0005f) firingUntil = Time.time + 0.3f;
-            lastCharge = frac;
-            bool firing = Time.time < firingUntil;
-            bool full = frac >= 0.999f;
-            bool low = ps.GetPowerAvailable() < 0.4f;
-
-            string st; Color stc;
-            if (firing) { st = "DISCHARGING"; stc = Ui.Amber; }
-            else if (full) { st = "READY"; stc = Ui.Amber; }
-            else if (low) { st = "LOW CHARGE"; stc = Ui.Orange; }
-            else { st = "CHARGING"; stc = Ui.CDim; }
-            Ui.SetText(state, st);
-            state.color = stc;
-
-            Ui.SetText(kj, $"{ps.GetChargeKJ():0}<size=12><color=#B8C3CC>  kJ</color></size>");
-            kj.color = low ? Ui.Orange : Ui.CText;
-            card.Edge = low ? Ui.Orange : (full || firing) ? Ui.Amber : Ui.CEdge;
-
-            int lit = Mathf.RoundToInt(frac * Segs);
-            Color on = low ? Ui.Orange : full ? Ui.Amber : Ui.CText;
-            Color off = new Color(1f, 1f, 1f, 0.12f);
-            for (int i = 0; i < Segs; i++) segs[i].color = i < lit ? on : off;
+            fill.rectTransform.sizeDelta = new Vector2((BarW - 4) * frac, BarH - 4);
+            fill.enabled = frac > 0.005f;
+            cap.Set("CAP", ps.GetPowerAvailable() < 0.4f, false, 6);
+            Ui.SetText(kj, ps.GetChargeKJ().ToString("0"));
         }
     }
 }
