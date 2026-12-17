@@ -272,14 +272,49 @@ namespace NOWT.UI
     [HarmonyLib.HarmonyPatch(typeof(CombatHUD), "UpdateMarkers")]
     internal static class ChaseMarkersPatch
     {
+        /// <summary>True while the 3D HUD is on but the camera is outside the cockpit (its glass can't be seen).</summary>
+        public static bool FlatOverride
+        {
+            get
+            {
+                var mode = SceneSingleton<NuclearOption.PhysicalHUD.HUDModeManager>.i;
+                var csm = SceneSingleton<CameraStateManager>.i;
+                return mode != null && mode.IsPhysical3D && !(csm != null && csm.currentState == csm.cockpitState);
+            }
+        }
+
         private static void Prefix(CombatHUD __instance)
         {
             var mode = SceneSingleton<NuclearOption.PhysicalHUD.HUDModeManager>.i;
-            var csm = SceneSingleton<CameraStateManager>.i;
-            bool physical = mode != null && mode.IsPhysical3D;
-            bool cockpit = csm != null && csm.currentState == csm.cockpitState;
-            bool want = !physical || !cockpit;
+            bool want = mode == null || !mode.IsPhysical3D || FlatOverride;
             if (__instance.drawUnitMarkers != want) __instance.drawUnitMarkers = want;
+        }
+    }
+
+    /// <summary>
+    /// Same for the selected target's name and distance text (targetInfo): with the 3D HUD on, the game
+    /// fills it in but keeps it hidden. Outside the cockpit, show it when the game has something to show.
+    /// </summary>
+    [HarmonyLib.HarmonyPatch(typeof(CombatHUD), "ShowTargetInfo")]
+    internal static class ChaseTargetInfoPatch
+    {
+        internal static bool lastShown;
+        private static void Postfix(bool __result) => lastShown = __result;
+    }
+
+    [HarmonyLib.HarmonyPatch(typeof(CombatHUD), "LateUpdate")]
+    internal static class ChaseTargetInfoShowPatch
+    {
+        private static readonly HarmonyLib.AccessTools.FieldRef<CombatHUD, TMPro.TextMeshProUGUI> InfoRef =
+            HarmonyLib.AccessTools.FieldRefAccess<CombatHUD, TMPro.TextMeshProUGUI>("targetInfo");
+
+        private static void Prefix() => ChaseTargetInfoPatch.lastShown = false;
+
+        private static void Postfix(CombatHUD __instance)
+        {
+            if (!ChaseTargetInfoPatch.lastShown || !ChaseMarkersPatch.FlatOverride) return;
+            var info = InfoRef(__instance);
+            if (info != null && !info.enabled) info.enabled = true;
         }
     }
 }
