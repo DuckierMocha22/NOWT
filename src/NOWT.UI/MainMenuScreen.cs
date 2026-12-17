@@ -89,7 +89,7 @@ namespace NOWT.UI
         {
             // the plugin may have missed the main menu's Awake on first launch: look while its scene is up
             if (Logo == null && Time.frameCount - logoSearchFrame > 60
-                && UnityEngine.SceneManagement.SceneManager.GetActiveScene().path == NuclearOption.SceneLoading.MapLoader.MainMenu)
+                && UnityEngine.SceneManagement.SceneManager.GetActiveScene().path == GameScenes.MainMenu)
             {
                 logoSearchFrame = Time.frameCount;
                 Logo = Resources.FindObjectsOfTypeAll<Sprite>().FirstOrDefault(x => x != null && x.name == "NewGameLogo2");

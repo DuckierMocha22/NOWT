@@ -243,12 +243,22 @@ namespace NOWT.UI
     }
 
     /// <summary>A part breaking off a unit you hit in the last 2 s counts as a critical hit.</summary>
-    [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.Detach))]
+    // 0.35: parts break off through UnitPart.Break (AeroPart/ShipPart overrides call base), which
+    // returns early for a part that already broke; __state skips those repeat calls.
+    [HarmonyPatch(typeof(UnitPart), nameof(UnitPart.Break))]
     internal static class PartDetachPatch
     {
-        private static void Postfix(UnitPart __instance)
+        // UnitPart.attachInfo and its struct type are protected: read AttachInfo.Broken by reflection.
+        private static readonly System.Reflection.FieldInfo AttachF = AccessTools.Field(typeof(UnitPart), "attachInfo");
+        private static readonly System.Reflection.FieldInfo BrokenF = AttachF == null ? null : AccessTools.Field(AttachF.FieldType, "Broken");
+
+        private static bool Broken(UnitPart p) => BrokenF != null && p != null && (bool)BrokenF.GetValue(AttachF.GetValue(p));
+
+        private static void Prefix(UnitPart __instance, out bool __state) => __state = Broken(__instance);
+
+        private static void Postfix(UnitPart __instance, bool __state)
         {
-            if (!KillFeed.Enabled || __instance == null) return;
+            if (!KillFeed.Enabled || __instance == null || __state || !Broken(__instance)) return;
             Unit u = __instance.parentUnit;
             if (u == null || u != TargetCamPanel.LastHitUnit || Time.time - TargetCamPanel.LastHitTime > 2f) return;
             KillFeed.OnCrit(u, KillFeed.PartName(__instance.name));

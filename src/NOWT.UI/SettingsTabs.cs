@@ -252,14 +252,17 @@ namespace NOWT.UI
             float sd = R("HMDSideDistSlider", 100, 960, out float sd1);
             float sa = R("HMDSideAngleSlider", 0, 90, out float sa1);
             float th = R("HMDTopHeightSlider", -540, 540, out float th1);
-            float hd = R("HMDHideDistSlider", 0.2f, 1f, out float hd1);
+            // 0.35 replaced "Distance to hide HMD" with these two angles (HUDSettings)
+            float ba = R("HMDBearingAngleSlider", 0f, 45f, out float ba1);
+            float da = R("HMDDockThresholdSlider", 0f, 30f, out float da1);
             AddGroup(list, "HMD", "The helmet display's layout",
                 PF("HMDWidth", 1920f, w0, Mathf.Max(w0 + 10, aspect * 1080f), 10f, v => $"{v:F0}px", "Width", "How wide the helmet display is.", after),
                 PF("HMDHeight", 1080f, h0, 1080f, 10f, v => $"{v:F0}px", "Height", "How tall the helmet display is.", after),
                 PF("HMDSideDist", 350f, sd, sd1, 5f, v => $"{v:F0}px", "Side panels position", "How far out the side panels sit. At most half the width.", after),
                 new PrefOpt { Key = "HMDSideAngle", Def = 45f, Min = sa, Max = sa1, Step = 1f, Fmt = v => $"{v:F0}°", Label = "Side panels angle", Desc = "How far the side panels turn in.", Kind = Kind.Slider, After = after, Indent = true },
                 PF("HMDTopHeight", 300f, th, th1, 5f, v => $"{v:F0}px", "Top panel position", "How high the top panel sits.", after),
-                PF("HMDHideDist", 0.33f, Mathf.Max(0.2f, hd), hd1, 0.01f, v => $"{v * 100f:F0}%", "Distance to hide HMD", "Looking this close to the HUD hides the helmet display.", after));
+                PF("HMDBearingAngle", 24f, ba, ba1, 1f, v => $"{v:F0}°", "HMD hide angle", "Looking this close to the nose hides the helmet display's centre.", after),
+                PF("HMDDockAngle", 12f, da, da1, 1f, v => $"{v:F0}°", "HMD dock angle", "Markers this close to the HUD snap onto it.", after));
         }
 
         private static void HudAfter()
@@ -297,10 +300,8 @@ namespace NOWT.UI
                 PB("SteamRichPresenceEnabled", true, "Steam rich presence", "Show your mission and server on Steam.", names),
                 PB("DiscordRichPresenceEnabled", true, "Discord rich presence", "Show your mission and server on Discord.", names));
             string[] scope = DropLabels(m, "playerIndexDisplayDropdown", "Off", "In Chat & Leaderboard", "Everywhere");
-            string[] scope2 = DropLabels(m, "serverTagDisplayDropdown", "Off", "In Chat & Leaderboard", "Everywhere");
             AddGroup(list, "Player Names", "How other players' names show",
-                PS("PlayerIndexDisplay", 0, scope, "Show player index", "The number before each name.", names),
-                PS("ServerTagDisplay", 0, scope2, "Show server tag", "The server's tag on each name.", names));
+                PS("PlayerIndexDisplay", 0, scope, "Show player index", "The number before each name.", names)); // 0.35 dropped the server tag option
 
             AllowBanListTabs tabs = Comp<AllowBanListTabs>(prefab);
             BlockGroup(list, "Muted", Field<string>(tabs, "muteDescription"), () => (GameManager.MutedList, null));

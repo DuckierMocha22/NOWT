@@ -193,10 +193,14 @@ namespace NOWT.UI
     }
 
     /// <summary>Notes whether the local player is the killer or the victim of the kill being reported.</summary>
-    [HarmonyPatch(typeof(MessageManager), "UserCode_RpcKillMessage_635947223")]
+    [HarmonyPatch]
     internal static class KillRpcContext
     {
         internal static bool YouKiller, YouVictim;
+
+        private static System.Reflection.MethodBase TargetMethod() => MirageRpc.UserCode(typeof(MessageManager), "RpcKillMessage");
+
+        private static bool Prepare() => TargetMethod() != null;
 
         private static void Prefix(PersistentID killerID, PersistentID killedID)
         {
