@@ -21,7 +21,7 @@ namespace NOWT
         public const string Guid = "nowt.core";
         public const string Name = "NOWT-Core";
         /// <summary>One version for every module; they ship together. Keep in step with &lt;Version&gt; in Directory.Build.props.</summary>
-        public const string Version = "0.32.0";
+        public const string Version = "0.33.1";
 
         internal static ManualLogSource Log;
         internal static CoreSettings Cfg;
@@ -38,6 +38,10 @@ namespace NOWT
         /// <summary>True in a single-player or multiplayer mission where the mod may run.</summary>
         /// <summary>Module switches (Mods tab). NOWT-UI and NOWT-Tweaks have none.</summary>
         internal static ModuleSwitch MouseFlight, LockOverhaul;
+
+        /// <summary>NOWT-MouseFlight is installed and switched on (its crosshair replaces the game's).</summary>
+        internal static bool MouseFlightActive =>
+            BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("nowt.mouseflight") && MouseFlight != null && MouseFlight.On;
 
         internal static bool AllowedHere()
         {

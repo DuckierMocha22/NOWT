@@ -199,8 +199,10 @@ namespace NOWT.UI
                 K("Free look", "Hold to look around without moving the aim point."),
                 CB(mf, "2. Mouse", "Free Look Release Aims", "Re-aim on free look release", "When you let go of free look, the aim point moves to where you were looking."),
                 K("Zoom", "Hold to zoom the view in."),
-                CF(mf, "2. Mouse", "Zoom Factor", 1.5f, 8f, 0.5f, 1, "x", "Zoom strength", "How much the zoom key magnifies.") };
+                CF(mf, "2. Mouse", "Zoom Factor", 1.5f, 8f, 0.5f, 1, "x", "Zoom strength", "How much the zoom key magnifies."),
+                CB(mf, "8. Crosshair", "Show Flight Path Marker", "Flight path marker", "The circle with wings: where the aircraft is actually going.") };
             nowtThrCam = new List<Opt> {
+                CB(mf, "7. Throttle", "NOWT Throttle", "NOWT throttle", "Off: the game's own throttle, which goes up into afterburner."),
                 K("Throttle up (stepped)", "Steps the throttle up: a wheel direction, a key or a mouse button (a held key keeps stepping). In auto-hover it climbs."),
                 K("Throttle down (stepped)", "Steps the throttle down. Clear both to use the game's own throttle instead."),
                 CF(mf, "7. Throttle", "Step", 1f, 10f, 1f, 0, "%", "Throttle step", "Throttle change per wheel notch or key press."),

@@ -40,8 +40,16 @@ namespace NOWT.UI
 
         private static readonly List<CanvasGroup> weaponGroups = new List<CanvasGroup>();
         private static readonly List<CanvasGroup> flightGroups = new List<CanvasGroup>();
+        private static readonly List<CanvasGroup> cursorGroups = new List<CanvasGroup>();
+
+        /// <summary>The game's cursors (velocity vector, waterline, designator, boresight) go only while NOWT-MouseFlight's crosshair replaces them.</summary>
+        public static bool HideCursors => Plugin.Cfg.HudHideGameCursors.Value && NowtCore.MouseFlightActive;
         private static readonly List<Graphic> backdrops = new List<Graphic>();
         private static readonly List<CanvasGroup> threatGroups = new List<CanvasGroup>();
+        private static readonly List<Renderer> physicalRenderers = new List<Renderer>();
+        private static UnityEngine.Object forPhysical;
+        private static float nextPhysicalScan;
+        private static bool physicalHidden;
         private static CombatHUD forHud;
         private static UnityEngine.Object forApps;
         private static bool hidden;
@@ -67,6 +75,8 @@ namespace NOWT.UI
 
             SetAlpha(weaponGroups, Plugin.Cfg.HudHideGameWeapons.Value ? 0f : 1f);
             SetAlpha(flightGroups, Plugin.Cfg.HudHideGameFlight.Value ? 0f : 1f);
+            SetAlpha(cursorGroups, HideCursors ? 0f : 1f);
+            HidePhysical(Plugin.Cfg.HudHideGameFlight.Value);
             SetEnabled(backdrops, !Plugin.Cfg.HudHideBackdrops.Value);
             SetAlpha(threatGroups, Plugin.Cfg.HudHideGameThreats.Value && Plugin.Cfg.HudMissileRadar.Value ? 0f : 1f);
             hidden = true;
@@ -78,8 +88,62 @@ namespace NOWT.UI
             hidden = false;
             SetAlpha(weaponGroups, 1f);
             SetAlpha(flightGroups, 1f);
+            SetAlpha(cursorGroups, 1f);
+            HidePhysical(false);
             SetEnabled(backdrops, true);
             SetAlpha(threatGroups, 1f);
+        }
+
+        /// <summary>
+        /// 0.35's 3D HUD (the cockpit glass) has its own copy of each gauge (PhysicalSpeedGauge for SpeedGauge, ...):
+        /// world-space text and meshes, so no CanvasGroup. The ones whose flat gauge the new HUD replaces stop drawing
+        /// (forceRenderingOff, which the game never touches); their scripts keep running. Rescanned every second for parts made later.
+        /// </summary>
+        private static void HidePhysical(bool hide)
+        {
+            if (hide)
+            {
+                var mgr = SceneSingleton<NuclearOption.PhysicalHUD.PhysicalHUDAppManager>.i;
+                if (mgr != forPhysical || Time.unscaledTime >= nextPhysicalScan)
+                {
+                    forPhysical = mgr;
+                    nextPhysicalScan = Time.unscaledTime + 1f;
+                    int before = physicalRenderers.Count;
+                    CollectPhysical(mgr);
+                    if (physicalRenderers.Count != before)
+                        Plugin.Log.LogInfo($"HUD: hiding {physicalRenderers.Count} renderer(s) of the game's 3D HUD gauges.");
+                }
+            }
+            if (!hide && !physicalHidden) return;
+            physicalHidden = hide;
+            for (int i = physicalRenderers.Count - 1; i >= 0; i--)
+            {
+                Renderer r = physicalRenderers[i];
+                if (r == null) { physicalRenderers.RemoveAt(i); continue; }
+                if (r.forceRenderingOff != hide) r.forceRenderingOff = hide;
+            }
+        }
+
+        private static void CollectPhysical(NuclearOption.PhysicalHUD.PhysicalHUDAppManager mgr)
+        {
+            foreach (Renderer r in physicalRenderers) if (r != null) r.forceRenderingOff = false;
+            physicalRenderers.Clear();
+            physicalHidden = false;
+            if (mgr == null || mgr.Apps == null) return;
+            try
+            {
+                foreach (var app in mgr.Apps)
+                {
+                    if (app == null) continue;
+                    Type legacy = app.LegacyAppType;
+                    if (legacy == null || !ReplacedApps.Contains(legacy.Name)) continue;
+                    physicalRenderers.AddRange(app.GetComponentsInChildren<Renderer>(true));
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log.LogWarning($"HUD: couldn't collect the game's 3D HUD gauges: {e.Message}");
+            }
         }
 
         private static void SetEnabled(List<Graphic> images, bool on)
@@ -176,6 +240,8 @@ namespace NOWT.UI
         {
             SetAlpha(flightGroups, 1f);
             flightGroups.Clear();
+            SetAlpha(cursorGroups, 1f);
+            cursorGroups.Clear();
             try
             {
                 foreach (HUDApp app in UnityEngine.Object.FindObjectsOfType<HUDApp>(true))
@@ -185,14 +251,14 @@ namespace NOWT.UI
                     Add(flightGroups, app.gameObject);
                 }
                 FlightHud fh = SceneSingleton<FlightHud>.i;
-                if (fh != null && Plugin.Cfg.HudHideGameCursors.Value)
+                if (fh != null)
                 {
-                    Add(flightGroups, fh.velocityVector != null ? fh.velocityVector.gameObject : null);
-                    Add(flightGroups, fh.waterline != null ? fh.waterline.gameObject : null);
+                    Add(cursorGroups, fh.velocityVector != null ? fh.velocityVector.gameObject : null);
+                    Add(cursorGroups, fh.waterline != null ? fh.waterline.gameObject : null);
                 }
                 CombatHUD ch = SceneSingleton<CombatHUD>.i;
-                if (ch != null && ch.targetDesignator != null && Plugin.Cfg.HudHideGameCursors.Value)
-                    Add(flightGroups, ch.targetDesignator.gameObject);
+                if (ch != null && ch.targetDesignator != null)
+                    Add(cursorGroups, ch.targetDesignator.gameObject);
                 if (fh != null)
                 {
                     foreach (string f in FlightHudParts)
@@ -207,6 +273,7 @@ namespace NOWT.UI
                 Plugin.Log.LogWarning($"HUD: couldn't collect the game's flight HUD parts: {e.Message}");
             }
             Log("flight", flightGroups);
+            Log("cursor", cursorGroups);
         }
 
         private static void Add(List<CanvasGroup> list, GameObject go)
@@ -250,7 +317,7 @@ namespace NOWT.UI
         private static void Postfix(HUDBoresightState __instance, bool __runOriginal)
         {
             if (!__runOriginal) return; // deferred: the real call comes after the camera
-            bool hide = HudRoot.Visible && Plugin.Cfg.HudHideGameCursors.Value;
+            bool hide = HudRoot.Visible && GameHudHider.HideCursors;
             var hint = HintRef(__instance);
             if (hint != null && hint.enabled == hide) hint.enabled = !hide;
             if (!hide) return;

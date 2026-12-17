@@ -61,7 +61,7 @@ namespace NOWT.MouseFlight
         public static KeyCode DownBind { get { string s = Plugin.Cfg.ThrottleDownKey.Value; if (s != downText) { downText = s; downBind = InputBind.Parse(s); } return downBind; } }
 
         /// <summary>NOWT steps the throttle: at least one throttle bind is set. Both None = the game's own throttle.</summary>
-        public static bool Enabled => UpBind != KeyCode.None || DownBind != KeyCode.None;
+        public static bool Enabled => Plugin.Cfg.ThrottleOn.Value && (UpBind != KeyCode.None || DownBind != KeyCode.None);
 
         /// <summary>A throttle bind is a wheel direction.</summary>
         public static bool UsesWheel => InputBind.IsWheel(UpBind) || InputBind.IsWheel(DownBind);
@@ -225,6 +225,22 @@ namespace NOWT.MouseFlight
             ControlInputs inputs = InputsRef(__instance);
             if (inputs == null) return;
             WheelThrottle.Apply(ac, inputs);
+            FirstThrottle(__instance, inputs);
+        }
+
+        // Game 0.35 cold start: a jet that spawns landed in cockpit view starts with its engine off (BootHandler), and
+        // the game starts it the first time its own throttle reads above zero. Our throttle is written after that
+        // check, so do the same here or the engine never lights.
+        private static readonly AccessTools.FieldRef<PilotPlayerState, bool> UsedRef =
+            AccessTools.FieldRefAccess<PilotPlayerState, bool>("hasUsedThrottle");
+        private static readonly AccessTools.FieldRef<PilotPlayerState, Action<bool>> FirstUseRef =
+            AccessTools.FieldRefAccess<PilotPlayerState, Action<bool>>("OnFirstThrottleUse");
+
+        private static void FirstThrottle(PilotPlayerState state, ControlInputs inputs)
+        {
+            if (inputs.throttle <= 0f || UsedRef(state)) return;
+            UsedRef(state) = true;
+            FirstUseRef(state)?.Invoke(false);
         }
     }
 
