@@ -228,7 +228,6 @@ namespace NOWT.UI
             Add("Menus & Input", "Menus, pads and button timing",
                 GB("ControllerMenuNavigation", true, "Controller menu navigation", "Move through menus with a pad or stick."),
                 GB("MenuWeaponSafety", true, "Weapon safety in menus", "Weapons can't fire while a menu is open."),
-                GF("ClickDelay", 0.1f, "clickDelaySlider", 0f, 0.5f, 0.01f, 2, "s", "Button click delay", "Longest press that still counts as a click."),
                 GF("PressDelay", 0.2f, "pressDelaySlider", 0f, 1f, 0.01f, 2, "s", "Button hold delay", "How long a press must last to count as a hold."));
 
             Add("Head Tracking", "TrackIR and OpenTrack",

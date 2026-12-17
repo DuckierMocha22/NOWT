@@ -56,7 +56,7 @@ namespace NOWT.UI
                         return t - inWorldSince < 4f && (cameraSince < 0f || t - cameraSince < 0.6f);
                     default:
                         if (MissionsScreen.HandingOff) return true; // a mission picked on the NOWT screen is being started in the game's
-                        if (SceneManager.GetActiveScene().path != MapLoader.MainMenu) return false;
+                        if (SceneManager.GetActiveScene().path != GameScenes.MainMenu) return false;
                         if (pending != Dest.None) return true;
                         return !classicThisVisit && Plugin.Cfg.MainMenuWorld.Value;
                 }
@@ -111,7 +111,7 @@ namespace NOWT.UI
 
         private static void Tick()
         {
-            bool inMainMenu = SceneManager.GetActiveScene().path == MapLoader.MainMenu;
+            bool inMainMenu = SceneManager.GetActiveScene().path == GameScenes.MainMenu;
             if (inMainMenu) { if (menuSince < 0f) menuSince = Time.unscaledTime; }
             else { menuSince = -1f; if (phase == Phase.Idle) classicThisVisit = false; }
 

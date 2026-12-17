@@ -55,6 +55,8 @@ namespace NOWT.UI
                 CollectWeapons(hud);
                 CollectBackdrops(hud);
                 CollectThreats(hud);
+                if (hud.iconLayer != null)
+                    Plugin.Log.LogInfo($"HUD: marker layer '{Path(hud.iconLayer)}', active {hud.iconLayer.gameObject.activeInHierarchy}, {hud.iconLayer.childCount} icon(s).");
             }
             UnityEngine.Object apps = (UnityEngine.Object)SceneSingleton<HUDAppManager>.i ?? SceneSingleton<FlightHud>.i;
             if (apps != null && apps != forApps)
@@ -210,6 +212,13 @@ namespace NOWT.UI
         private static void Add(List<CanvasGroup> list, GameObject go)
         {
             if (go == null) return;
+            // 0.35 can reparent the world markers' layer (enemy and missile icons): never fade a parent of it.
+            Transform icons = SceneSingleton<CombatHUD>.i?.iconLayer;
+            if (icons != null && icons.IsChildOf(go.transform))
+            {
+                Plugin.Log.LogWarning($"HUD: not hiding '{Path(go.transform)}': it holds the marker layer '{Path(icons)}'.");
+                return;
+            }
             var g = go.GetComponent<CanvasGroup>();
             if (g == null) g = go.AddComponent<CanvasGroup>();
             if (!list.Contains(g)) list.Add(g);
@@ -249,6 +258,28 @@ namespace NOWT.UI
             if (img != null && img.enabled) img.enabled = false;
             var line = LineRef(__instance);
             if (line != null && line.enabled) line.enabled = false;
+        }
+    }
+}
+
+namespace NOWT.UI
+{
+    /// <summary>
+    /// 0.35's 3D HUD (HUDModeManager, Physical3D by default) turns the game's flat unit markers (enemies,
+    /// missiles) off and draws them on the cockpit's HUD glass, which only shows in first person. Outside the
+    /// cockpit, turn the flat markers back on so third person keeps them.
+    /// </summary>
+    [HarmonyLib.HarmonyPatch(typeof(CombatHUD), "UpdateMarkers")]
+    internal static class ChaseMarkersPatch
+    {
+        private static void Prefix(CombatHUD __instance)
+        {
+            var mode = SceneSingleton<NuclearOption.PhysicalHUD.HUDModeManager>.i;
+            var csm = SceneSingleton<CameraStateManager>.i;
+            bool physical = mode != null && mode.IsPhysical3D;
+            bool cockpit = csm != null && csm.currentState == csm.cockpitState;
+            bool want = !physical || !cockpit;
+            if (__instance.drawUnitMarkers != want) __instance.drawUnitMarkers = want;
         }
     }
 }

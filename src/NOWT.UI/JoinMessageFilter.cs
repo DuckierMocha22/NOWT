@@ -14,9 +14,16 @@ namespace NOWT.UI
         [HarmonyPatch(typeof(MessageManager), nameof(MessageManager.DisconnectedMessage))]
         private static bool Disconnected() => !Plugin.Cfg.HideJoinMessages.Value || ModCompat.UiPlus.OwnsHud;
 
-        // The faction-join RPC body (Mirage weaves it into this generated name).
-        [HarmonyPrefix]
-        [HarmonyPatch(typeof(MessageManager), "UserCode_RpcPlayerJoinFactionMessage_156835807")]
-        private static bool JoinFaction() => !Plugin.Cfg.HideJoinMessages.Value || ModCompat.UiPlus.OwnsHud;
+    }
+
+    /// <summary>The faction-join RPC body (Mirage weaves it into a generated name).</summary>
+    [HarmonyPatch]
+    internal static class JoinFactionMessageFilter
+    {
+        private static System.Reflection.MethodBase TargetMethod() => MirageRpc.UserCode(typeof(MessageManager), "RpcPlayerJoinFactionMessage");
+
+        private static bool Prepare() => TargetMethod() != null;
+
+        private static bool Prefix() => !Plugin.Cfg.HideJoinMessages.Value || ModCompat.UiPlus.OwnsHud;
     }
 }
