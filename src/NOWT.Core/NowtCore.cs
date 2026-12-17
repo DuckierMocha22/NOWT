@@ -39,6 +39,10 @@ namespace NOWT
         /// <summary>Module switches (Mods tab). NOWT-UI and NOWT-Tweaks have none.</summary>
         internal static ModuleSwitch MouseFlight, LockOverhaul;
 
+        /// <summary>NOWT-MouseFlight is installed and switched on (its crosshair replaces the game's).</summary>
+        internal static bool MouseFlightActive =>
+            BepInEx.Bootstrap.Chainloader.PluginInfos.ContainsKey("nowt.mouseflight") && MouseFlight != null && MouseFlight.On;
+
         internal static bool AllowedHere()
         {
             if (MenuWorld) return false;

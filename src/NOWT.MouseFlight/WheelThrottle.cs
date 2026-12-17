@@ -61,7 +61,7 @@ namespace NOWT.MouseFlight
         public static KeyCode DownBind { get { string s = Plugin.Cfg.ThrottleDownKey.Value; if (s != downText) { downText = s; downBind = InputBind.Parse(s); } return downBind; } }
 
         /// <summary>NOWT steps the throttle: at least one throttle bind is set. Both None = the game's own throttle.</summary>
-        public static bool Enabled => UpBind != KeyCode.None || DownBind != KeyCode.None;
+        public static bool Enabled => Plugin.Cfg.ThrottleOn.Value && (UpBind != KeyCode.None || DownBind != KeyCode.None);
 
         /// <summary>A throttle bind is a wheel direction.</summary>
         public static bool UsesWheel => InputBind.IsWheel(UpBind) || InputBind.IsWheel(DownBind);
