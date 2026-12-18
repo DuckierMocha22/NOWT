@@ -93,6 +93,7 @@ namespace NOWT.UI
                 actionLog.Update();
                 aces.Update(); // NO Aces High's gauge and health bars, restyled
                 GameHudHider.Hide();
+                KaceyRwrHider.Update(); // KaceyTronic RWR's display: the missile radar shows the same threats
             }
             catch (System.Exception e)
             {
