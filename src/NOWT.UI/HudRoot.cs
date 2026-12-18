@@ -35,6 +35,8 @@ namespace NOWT.UI
         private static HeliHud heli;
         private static LaserSight laserSight;
         private static BombSight bombSight;
+        private static GunPip gunPip;
+        private static NotchCue notchCue;
         private static AcesHud aces;
         private static RectTransform bottomDock, topDock;
         private static float bottomInset, topInset;
@@ -65,6 +67,8 @@ namespace NOWT.UI
                 heli.Update(ac);    // first: flight data (and NOWT-MouseFlight's crosshair, later) read HeliHud.Active
                 laserSight.Update();
                 bombSight.Update(ac);
+                gunPip.Update(ac);
+                notchCue.Update(ac);
                 rangeBar.Update(); // sets the can't-fire cue NOWT-MouseFlight's crosshair shows
                 throttle.Update(ac);
                 headingTape.Update(ac);
@@ -114,6 +118,8 @@ namespace NOWT.UI
             heli?.HideAll();
             laserSight?.Hide();
             bombSight?.Hide();
+            gunPip?.Hide();
+            notchCue?.Hide();
             damage?.Restore();
             GameHudHider.Restore();
         }
@@ -159,6 +165,8 @@ namespace NOWT.UI
             heli = new HeliHud(t); // bottom of the canvas, under the cards
             laserSight = new LaserSight(t);
             bombSight = new BombSight(t);
+            gunPip = new GunPip(t);
+            notchCue = new NotchCue(t);
             throttle = new ThrottleBar(t);
             flightData = new FlightDataPanel(t);
             nozzle = new NozzleCard(flightData.SpeedBlock);
