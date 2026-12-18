@@ -36,6 +36,10 @@ A green flight path marker (circle with wings) shows where the aircraft is actua
 you can notch a missile while you look around. NOWT hides the game's own velocity vector, so this puts it back. Turn it
 off with "8. Crosshair > Show Flight Path Marker" in `nowt.mouseflight.cfg`.
 
+The range bar (MAX, NEZ, MIN and the caret at the target's distance) works in the chase view too. Since 0.35 the game
+works these numbers out only on the cockpit's 3D HUD, so NOWT does the same sums from the missile's own flight model
+outside the cockpit, about once a second, and shows OUT OF ARC, TOO SLOW or NOT LASED when one of those blocks the shot.
+
 ### Weapons and menus (NOWT-Tweaks)
 | Control | Action |
 |---|---|

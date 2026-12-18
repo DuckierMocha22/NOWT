@@ -25,6 +25,7 @@ namespace NOWT.UI
         private static StatusDisplayMover damage;
         private static KillFeed killFeed;
         private static RangeBar rangeBar;
+        private static readonly ChaseRanges chaseRanges = new ChaseRanges();
         private static ActionLog actionLog;
         private static CapacitorCard capacitor;
         private static SystemsLine systems;
@@ -63,6 +64,7 @@ namespace NOWT.UI
 
                 UpdateDocks();
                 heli.Update(ac);    // first: flight data (and NOWT-MouseFlight's crosshair, later) read HeliHud.Active
+                chaseRanges.Update(ac); // the range bar's numbers in the chase view (the game's run only in the cockpit)
                 laserSight.Update();
                 bombSight.Update(ac);
                 rangeBar.Update(); // sets the can't-fire cue NOWT-MouseFlight's crosshair shows
@@ -111,6 +113,7 @@ namespace NOWT.UI
             minimap?.Restore();
             minimapV2?.Hide();
             heli?.HideAll();
+            chaseRanges.Reset();
             laserSight?.Hide();
             bombSight?.Hide();
             damage?.Restore();
