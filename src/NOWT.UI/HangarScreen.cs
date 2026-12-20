@@ -43,7 +43,8 @@ namespace NOWT.UI
 
         /// <summary>True while the hangar shows its livery or weapon list. The list is modal: a full-screen blocker
         /// sits behind it, and it can open anywhere along the loadout row, the left column included.</summary>
-        internal static bool ListOpen => Visible && listRoot != null && listRoot.gameObject.activeInHierarchy;
+        internal static bool ListOpen => Visible && ((listRoot != null && listRoot.gameObject.activeInHierarchy)
+            || (cargoRoot != null && cargoRoot.gameObject.activeInHierarchy)); // the cargo editor is modal too
 
         private static readonly Color Blue = new Color32(0x6C, 0xB8, 0xFF, 255);
         private static readonly Color Dim = new Color32(0x8D, 0x99, 0xA3, 255);
@@ -140,6 +141,9 @@ namespace NOWT.UI
             public TextMeshProUGUI title, value;
             public Hit hit;
             public WeaponSelector sel; // null = livery
+            public Btn split;              // SPLIT: shown while the selector stands for a linked left / right pair
+            public Btn cargo;              // LOAD / EDIT: shown when the fitted mount carries units (0.35 custom cargo)
+            public TextMeshProUGUI units;  // "3 UNITS" at the right of the head strip, for a cargo mount
         }
 
         private class OptRow
@@ -234,6 +238,7 @@ namespace NOWT.UI
         {
             Visible = false;
             CloseList();
+            CloseCargo();
             if (rosterSearch != null && rosterSearch.isFocused) rosterSearch.DeactivateInputField();
             RestoreGameMenu();
             if (root != null) root.SetActive(false);
@@ -265,6 +270,15 @@ namespace NOWT.UI
                 if (top != null) tops.Add(top);
             }
             foreach (Transform t in tops) hiddenGroups.Add(Group(t.gameObject, 0f, false, false));
+            // the game's cargo editor is driven from our cargo panel (HangarCargo): keep it hidden wherever it sits
+            var cargoUis = new HashSet<CargoManagerUI>();
+            var sels = F<List<WeaponSelector>>(loadout, "weaponSelectors");
+            if (sels != null)
+                foreach (WeaponSelector s in sels)
+                {
+                    var c = F<CargoManagerUI>(s, "cargoManagerUI");
+                    if (c != null && cargoUis.Add(c)) hiddenGroups.Add(Group(c.gameObject, 0f, false, true));
+                }
             foreach (GameObject keep in new[]
             {
                 F<GameObject>(menu, "contributePanel"), F<GameObject>(menu, "noHangarsPanel"),
@@ -424,6 +438,7 @@ namespace NOWT.UI
 
             // loadout
             DrawSlots(loadout);
+            DrawCargo();
             if (openSlot >= 0) DrawList();
             if (openSlot >= 0 && Input.mouseScrollDelta.y != 0f)
                 listScroll = Mathf.Clamp(listScroll - (int)Mathf.Sign(Input.mouseScrollDelta.y), 0, MaxListScroll());
@@ -575,6 +590,8 @@ namespace NOWT.UI
                     value = dd != null && dd.options.Count > 0 ? dd.options[Mathf.Clamp(dd.value, 0, dd.options.Count - 1)].text : "-";
                     usable = dd != null && dd.interactable;
                 }
+                if (i > 0) label = DrawSlotSplit(s, usable, label);
+                DrawSlotCargo(s, usable);
                 Ui.SetText(s.title, $"<cspace=0.06em>{label}</cspace>");
                 Ui.SetText(s.value, value);
                 s.head.color = open ? Ui.Amber : new Color(1, 1, 1, s.hit.hover && usable ? 0.22f : 0.14f);
@@ -1085,6 +1102,7 @@ namespace NOWT.UI
             BuildLoadout(t);
             BuildFly(t);
             BuildList(t);
+            BuildCargo(t);
             Plugin.Log.LogInfo("Hangar screen built.");
         }
 
@@ -1398,9 +1416,14 @@ namespace NOWT.UI
             s.head.rectTransform.offsetMin = new Vector2(0, -24);
             s.head.rectTransform.offsetMax = Vector2.zero;
             s.title = Ui.Label(s.head.rectTransform, "Title", 12, Ui.CText, TextAlignmentOptions.MidlineLeft, bold: true);
+            ShrinkToFit(s.title, 9f);
             Ui.Fill(s.title.rectTransform, 12, 0, 8, 0);
             s.value = Ui.Label(s.rt, "Value", 20, Ui.CText, TextAlignmentOptions.MidlineLeft, bold: true);
+            ShrinkToFit(s.value, 12f); // long mount names, and a narrow slot beside LOAD / EDIT
             Ui.Fill(s.value.rectTransform, 12, 24, 8, 0);
+
+            MakeSlotCargo(s);
+            MakeSlotSplit(s);
             return s;
         }
 
@@ -1483,6 +1506,7 @@ namespace NOWT.UI
             row.bar = Box(op, "Bar", 0, 0, 4, OptH, Color.clear);
             row.price = Text(op, "Price", 13, Ui.CText, TextAlignmentOptions.MidlineRight, 0, 0, PriceW - 12, OptH);
             row.name = Text(op, "Name", 18, Ui.CText, TextAlignmentOptions.MidlineLeft, NameX, 0, ListW - NameX - QtyW - StatusW - 8, OptH);
+            ShrinkToFit(row.name, 12f);
             row.chip = Box(op, "Equipped", ListW - QtyW - StatusW + (StatusW - 64) / 2f, 7, 64, 16, Ui.Amber);
             var chipText = Text(row.chip.rectTransform, "T", 10, Ui.CInk, TextAlignmentOptions.Center, 0, 0, 0, 0);
             Ui.Fill(chipText.rectTransform);
