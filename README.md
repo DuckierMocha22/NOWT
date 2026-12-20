@@ -44,6 +44,10 @@ is bright, with its seeker and distance; up to two more show dim. Like the game'
 steady yellow, and turns steady green once your jammer (ECM) is firing too ("Notch Cue" in `nowt.ui.cfg`). Beaming
 makes chaff and jamming far more effective but doesn't break a lock by itself.
 
+With the game's 3D HUD on, the chase view also gets back what 0.35 draws only on the cockpit glass: the landing
+lineup (runway outline and glideslope), the airbase / taxi marker, mission objective markers, the laser-guided and
+bomb sights, turret gun sights and the name of a friendly aircraft you look at. The cockpit keeps the 3D HUD's own.
+
 A green flight path marker (circle with wings) shows where the aircraft is actually going, in the chase view too, so
 you can notch a missile while you look around. NOWT hides the game's own velocity vector, so this puts it back. Turn it
 off with "8. Crosshair > Show Flight Path Marker" in `nowt.mouseflight.cfg`.
