@@ -138,7 +138,7 @@ namespace NOWT.UI
                 Text.SetMaterialDirty();
             }
 
-            private bool dim;
+            private bool dim, stale;
 
             /// <summary>Text, inverse and dim (empty / off: faded ink) at once; refits when the text changes. Returns the width.</summary>
             public float Set(string text, bool inverse, bool faded = false, float padX = 6f)
@@ -154,7 +154,7 @@ namespace NOWT.UI
                     if (faded && !inverse) c.a = InkDim.a;
                     Text.color = c;
                 }
-                return refit || Rect.sizeDelta.x <= 0f ? Fit(padX) : Rect.sizeDelta.x;
+                return refit || stale || Rect.sizeDelta.x <= 0f ? Fit(padX) : Rect.sizeDelta.x;
             }
 
             /// <summary>Size the block to the text plus padding (call after setting the text).</summary>
@@ -162,6 +162,9 @@ namespace NOWT.UI
             {
                 float w = Text.GetPreferredValues(Text.text).x + padX * 2f;
                 Rect.sizeDelta = new Vector2(w, Rect.sizeDelta.y);
+                // Measured while hidden (parts are built inactive), TMP can come out too narrow: the inverse block
+                // was thinner than "CAP". Measure again on the next Set once it shows.
+                stale = !Text.isActiveAndEnabled;
                 return w;
             }
         }
