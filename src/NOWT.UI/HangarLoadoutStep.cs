@@ -59,6 +59,9 @@ namespace NOWT.UI
             public WeaponSelector sel; // null = livery
             public bool usable;
             public string valueText = "";
+            public SBtn split;            // SPLIT: shown while the selector stands for a linked left / right pair
+            public SBtn cargo;            // LOAD / EDIT: shown when the fitted mount carries units (custom cargo)
+            public TextMeshProUGUI units; // "3 UNITS" at the right of the name strip, for a cargo mount
         }
 
         private class OptRow
@@ -125,6 +128,7 @@ namespace NOWT.UI
             listNote.lineSpacing = -10f;
             listNote.text = "Every weapon for this pylon, grouped by type. Typing filters by name.";
 
+            BuildCargo(p);
             BuildDisplay(p, 1, DispX, BodyY, DispW, DispH);
             BuildStrip(displays[1]);
 
@@ -225,8 +229,10 @@ namespace NOWT.UI
                 {
                     s.sel = active[i - 1];
                     dd = F<TMP_Dropdown>(s.sel, "dropdown");
-                    Ui.SetText(s.label, Txt(s.sel, "hardpointName").ToUpperInvariant());
                     s.usable = dd != null && dd.interactable;
+                    string label = Txt(s.sel, "hardpointName").ToUpperInvariant();
+                    if (string.IsNullOrWhiteSpace(label) && IsLinkedPair(s.sel)) label = PairName(s.sel);
+                    Ui.SetText(s.label, label);
                 }
                 string value = dd != null && dd.options.Count > 0 ? dd.options[Mathf.Clamp(dd.value, 0, dd.options.Count - 1)].text : "-";
                 s.valueText = i == 0 ? value : Pretty(value);
@@ -252,7 +258,10 @@ namespace NOWT.UI
                 s.neon.SetFill(s.hit.hover && !on && s.usable ? HoverFill : S.BoxBg);
                 s.strip.color = on ? CardStripSel : CardStrip;
                 s.stripLine.color = on ? MenuKit.A(S.Gold, 0.55f) : Neon.Faint(0.5f);
-                MenuKit.Move(s.value.rectTransform, 20, CardStripH, HpW - 20 - CardCutX - 8, ch - CardStripH - 2);
+                float stripRight = DrawSlotSplit(s);
+                float bodyRight = DrawSlotCargo(s, ch, ref stripRight);
+                MenuKit.Move(s.label.rectTransform, 20, 3, stripRight - 28, CardStripH - 2);
+                MenuKit.Move(s.value.rectTransform, 20, CardStripH, bodyRight - 28, ch - CardStripH - 2);
             }
             for (int i = n; i < slots.Count; i++)
                 if (slots[i].rt.gameObject.activeSelf) slots[i].rt.gameObject.SetActive(false);
@@ -266,6 +275,7 @@ namespace NOWT.UI
             if (selType != AllTypes && types.FindIndex(t => t.group == selType) < 0) selType = types.Count > 0 ? types[0].group : AllTypes;
             DrawTypes(colH, open);
             DrawList(colH);
+            DrawCargo(); // over the type menu and the list while it is open
             SetDisplaySize(1, DispW, DispH);
             previewInset = DrawStrip() ? StripH : 0f;
 
@@ -292,13 +302,19 @@ namespace NOWT.UI
             s.stripLine = MenuKit.Box(s.rt, "StripLine", 2, CardStripH, HpW - 4, 2, Neon.Faint(0.5f));
             s.label = S.Label(s.rt, "Label", Fc.Wide, 16, S.Dim, 20, 3, HpW - 40, CardStripH - 2, 0.18f);
             s.label.overflowMode = TextOverflowModes.Ellipsis;
+            ShrinkToFit(s.label, 11f);
             s.value = Cut(s.rt, "Value", Fc.Text, 28, S.White, 20, CardStripH, HpW - 80, CardH - CardStripH);
+            ShrinkToFit(s.value, 18f); // long mount names, and less room beside LOAD / EDIT
+            MakeSlotCargo(s);
+            MakeSlotSplit(s);
             return s;
         }
 
         private static void SelectSlot(int idx)
         {
-            if (idx < slots.Count && slots[idx].usable && selSlot != idx) { selSlot = idx; selType = null; }
+            if (idx >= slots.Count || !slots[idx].usable) return;
+            CloseCargo();
+            if (selSlot != idx) { selSlot = idx; selType = null; }
         }
 
         private static TMP_Dropdown SlotDropdown(int i)
@@ -373,7 +389,7 @@ namespace NOWT.UI
 
         private static void DrawTypes(float colH, TMP_Dropdown dd)
         {
-            bool livery = selSlot == 0;
+            bool livery = selSlot == 0 || cargoSel != null; // the cargo editor stands in its place
             if (typeBox.gameObject.activeSelf == livery) typeBox.gameObject.SetActive(!livery);
             if (livery) return;
             float y = 56f;
@@ -545,6 +561,7 @@ namespace NOWT.UI
             RectTransform op = MenuKit.TL(row.rt, "Option", 0, 0, WListW, OptH);
             row.optPart = op.gameObject;
             row.name = Cut(op, "Name", Fc.Text, 28, S.White, 20, 4, 200, 44, TextAlignmentOptions.Center);
+            ShrinkToFit(row.name, 18f);
             row.qty = Cut(op, "Qty", Fc.Text, 28, S.Dim, 0, 4, QtyW, 44, TextAlignmentOptions.Center);
             row.price = Cut(op, "Price", Fc.Text, 28, S.Dim, 0, 4, ValueW, 44, TextAlignmentOptions.Center);
             RectTransform hp = MenuKit.TL(row.rt, "Heading", 0, 0, WListW, GroupH);

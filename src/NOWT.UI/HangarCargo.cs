@@ -1,0 +1,474 @@
+using System;
+using System.Collections.Generic;
+using TMPro;
+using UnityEngine;
+using UnityEngine.UI;
+using Fc = NOWT.UI.SortieKit.Face;
+using S = NOWT.UI.SortieKit;
+
+namespace NOWT.UI
+{
+    /// <summary>
+    /// Custom cargo (Nuclear Option 0.35) on the hangar screen. A cargo mount ("Custom Cargo") carries units the
+    /// player picks in the game's cargo editor (CargoManagerUI), which lives in the loadout panel this screen hides.
+    /// The game's editor still does the work: LOAD on the slot calls the game's own WeaponSelector.ManageCargo, which
+    /// opens the (hidden) editor, works out which units fit and what the base can supply, and turns the camera to the
+    /// cargo bay. This panel draws that editor's state in NOWT's style and calls its methods: TryAddToCargo to load a
+    /// unit, ClearCargo to empty the bay, ManageCargo again to close. Taking one unit out (which the game has no
+    /// button for) empties the bay and loads the rest back in order.
+    /// </summary>
+    internal static partial class HangarScreen
+    {
+        private const float CargoW = TypeW + InGap + WListW, CargoH = 1240f, CargoPad = 20f, CargoFootH = 104f;
+        private const float CargoBodyY = 76f, BayAreaW = 250f, CargoRowH = 48f, CargoSecH = 40f;
+        private const int LoadedRows = 6; // more kinds than this scroll
+        private const float SlotCargoW = 92f, SlotCargoH = 40f;
+        private const float CargoRX = CargoPad + BayAreaW + 20f, CargoRW = CargoW - CargoRX - CargoPad;
+        private static readonly Color CargoRed = S.Red;
+
+        private static RectTransform cargoRoot, bayArea, bayBounds, loadedRows, addRows;
+        private static Image massFill;
+        private static TextMeshProUGUI cargoTitle, cargoWeight, bayDims, loadedCount, loadedEmpty, addCount, addEmpty;
+        private static SBtn clearBtn, doneBtn;
+        private static readonly List<Image> bayRects = new List<Image>();
+        private static readonly List<TextMeshProUGUI> bayLabels = new List<TextMeshProUGUI>();
+        private static readonly List<CargoRow> loaded = new List<CargoRow>();
+        private static readonly List<CargoRow> adds = new List<CargoRow>();
+        private static int addScroll, loadedScroll, hoverLoaded = -1;
+
+        // what the panel shows this frame (rebuilt each frame while it is open)
+        private static WeaponSelector cargoSel;
+        private static CargoManagerUI cargoUi;
+        private static readonly List<UnitDefinition> loadedDefs = new List<UnitDefinition>();
+        private static readonly List<int> loadedCounts = new List<int>();
+        private static readonly List<UnitDefinition> addDefs = new List<UnitDefinition>();
+
+        private class CargoRow
+        {
+            public RectTransform rt;
+            public Image bg, chip;
+            public TextMeshProUGUI name, mass, extra;
+            public SBtn minus;
+            public Hit hit;
+            public int index;
+        }
+
+        // ---------- the slot ----------
+
+        /// <summary>The game shows its cargo button exactly when the fitted mount's prefab carries units.</summary>
+        private static bool HasCargo(WeaponSelector sel)
+        {
+            var b = F<Button>(sel, "cargoButton");
+            return b != null && b.gameObject.activeSelf;
+        }
+
+        private static int CargoUnits(WeaponSelector sel)
+        {
+            try { return sel.TryGetUnitCargo(out UnitCargo uc) ? uc.GetCargoDefinitions()?.Count ?? 0 : 0; }
+            catch { return 0; } // prefab not spawned yet
+        }
+
+        /// <summary>A LOAD / EDIT button on the pylon card, right of the mount name, and the unit count in its strip.</summary>
+        private static void MakeSlotCargo(Slot s)
+        {
+            s.cargo = MakeBtn(s.rt, "Cargo", 0, 0, SlotCargoH, "LOAD", true, () => OpenCargo(s), SlotCargoW, 14f, 0.1f);
+            s.units = S.Label(s.rt, "Units", Fc.Wide, 13, S.Dim, 0, 3, 110, CardStripH - 2, 0.1f, TextAlignmentOptions.MidlineRight);
+            s.cargo.rt.gameObject.SetActive(false);
+            s.units.gameObject.SetActive(false);
+        }
+
+        /// <summary>Returns the x where the mount name's room ends; the unit count takes its part of the strip.</summary>
+        private static float DrawSlotCargo(Slot s, float cardH, ref float stripRight)
+        {
+            bool cargo = s.sel != null && s.usable && HasCargo(s.sel);
+            if (s.cargo.rt.gameObject.activeSelf != cargo) s.cargo.rt.gameObject.SetActive(cargo);
+            int n = cargo ? CargoUnits(s.sel) : 0;
+            bool showUnits = n > 0;
+            if (s.units.gameObject.activeSelf != showUnits) s.units.gameObject.SetActive(showUnits);
+            float right = HpW - CardCutX;
+            if (!cargo) return right;
+            if (showUnits)
+            {
+                Ui.SetText(s.units, $"{n} UNIT{(n == 1 ? "" : "S")}");
+                s.units.rectTransform.anchoredPosition = new Vector2(stripRight - 118f, -3f);
+                stripRight -= 122f;
+            }
+            float body = cardH - CardStripH, h = Mathf.Min(SlotCargoH, body - 6f);
+            right -= SlotCargoW;
+            MenuKit.Move(s.cargo.rt, right, CardStripH + (body - h) / 2f, SlotCargoW, h);
+            s.cargo.label.rectTransform.sizeDelta = new Vector2(SlotCargoW, h);
+            Ui.SetText(s.cargo.label, n > 0 ? "EDIT" : "LOAD");
+            s.cargo.fill = cargoSel == s.sel && cargoRoot.gameObject.activeSelf ? 0.3f : 0f;
+            Paint(s.cargo, true);
+            return right - 8f;
+        }
+
+        // ---------- opening and closing ----------
+
+        /// <summary>The selector whose game cargo editor is open, if any.</summary>
+        private static bool FindOpenCargo(out WeaponSelector sel, out CargoManagerUI ui)
+        {
+            sel = null; ui = null;
+            var sels = F<List<WeaponSelector>>(F<LoadoutSelector>(menu, "loadoutSelector"), "weaponSelectors");
+            if (sels == null) return false;
+            foreach (WeaponSelector s in sels)
+            {
+                if (s == null || !s.gameObject.activeSelf) continue;
+                var c = F<CargoManagerUI>(s, "cargoManagerUI");
+                if (c != null && c.gameObject.activeSelf && c.GetUnitCargo() != null) { sel = s; ui = c; return true; }
+            }
+            return false;
+        }
+
+        /// <summary>Opens the game's cargo editor for this hardpoint (the same call as its cargo button).</summary>
+        private static void OpenCargo(Slot s)
+        {
+            WeaponSelector sel = s.sel;
+            if (sel == null || !HasCargo(sel)) return;
+            int idx = slots.IndexOf(s);
+            if (selSlot != idx) { selSlot = idx; selType = null; }
+            if (FindOpenCargo(out WeaponSelector cur, out _))
+            {
+                Toggle(cur);
+                if (cur == sel) return; // its button again: close
+            }
+            addScroll = 0; loadedScroll = 0;
+            Toggle(sel);
+        }
+
+        /// <summary>Closes the game's cargo editor if it is open (DONE, another pylon, another step, leaving the hangar).</summary>
+        private static void CloseCargo()
+        {
+            if (menu != null && FindOpenCargo(out WeaponSelector cur, out _)) Toggle(cur);
+            if (cargoRoot != null) cargoRoot.gameObject.SetActive(false);
+            cargoSel = null; cargoUi = null;
+        }
+
+        /// <summary>A label that steps its font down (to min) before it cuts a long name short.</summary>
+        private static void ShrinkToFit(TextMeshProUGUI t, float min)
+        {
+            t.fontSizeMax = t.fontSize;
+            t.fontSizeMin = min;
+            t.enableAutoSizing = true;
+        }
+
+        private static void Toggle(WeaponSelector sel)
+        {
+            try { sel.ManageCargo(); }
+            catch (Exception e) { Plugin.Log.LogWarning($"Hangar: cargo editor: {e.Message}"); }
+        }
+
+        // ---------- actions ----------
+
+        private static void AddUnit(int i)
+        {
+            if (cargoUi == null || i < 0 || i >= addDefs.Count) return;
+            try { cargoUi.TryAddToCargo(addDefs[i]); }
+            catch (Exception e) { Plugin.Log.LogWarning($"Hangar: loading cargo: {e.Message}"); }
+        }
+
+        /// <summary>Takes one unit of this kind out: empties the bay and loads the rest back in their order.</summary>
+        private static void RemoveOne(int group)
+        {
+            UnitCargo uc = cargoUi != null ? cargoUi.GetUnitCargo() : null;
+            if (uc == null || group < 0 || group >= loadedDefs.Count) return;
+            try
+            {
+                var before = new List<UnitDefinition>(uc.GetCargoDefinitions());
+                var keep = new List<UnitDefinition>(before);
+                int last = keep.LastIndexOf(loadedDefs[group]);
+                if (last < 0) return;
+                keep.RemoveAt(last);
+                // Each add notifies the game: its editor redraws and recounts base supply, and the weapon selector
+                // passes it on to the loadout (price, weight), as when the game's own editor adds a unit.
+                if (Reload(uc, keep)) return;
+                // The packer couldn't place the rest in a fresh bay: put the whole load back as it was. The same
+                // units in the same order into a fresh packer land where they were before.
+                Plugin.Log.LogWarning("Hangar: taking that unit out would make others no longer fit; load left as it was");
+                Reload(uc, before);
+            }
+            catch (Exception e) { Plugin.Log.LogWarning($"Hangar: unloading cargo: {e.Message}"); }
+        }
+
+        /// <summary>Empties the bay and loads these units in order. False if any no longer fits.</summary>
+        private static bool Reload(UnitCargo uc, List<UnitDefinition> units)
+        {
+            uc.Clear(notify: units.Count == 0);
+            bool all = true;
+            foreach (UnitDefinition d in units) all &= uc.TryAddUnit(d);
+            return all;
+        }
+
+        private static void ClearAll()
+        {
+            try { cargoUi?.ClearCargo(); }
+            catch (Exception e) { Plugin.Log.LogWarning($"Hangar: clearing cargo: {e.Message}"); }
+        }
+
+        // ---------- per frame ----------
+
+        private static void DrawCargo()
+        {
+            bool open = FindOpenCargo(out WeaponSelector sel, out CargoManagerUI ui);
+            if (!open && !listBox.gameObject.activeSelf) listBox.gameObject.SetActive(true);
+            if (cargoRoot.gameObject.activeSelf != open) cargoRoot.gameObject.SetActive(open);
+            cargoSel = sel; cargoUi = ui;
+            if (!open) return;
+            // it takes the place of the type menu and the weapon list
+            if (typeBox.gameObject.activeSelf) typeBox.gameObject.SetActive(false);
+            if (listBox.gameObject.activeSelf) listBox.gameObject.SetActive(false);
+            UnitCargo uc = ui.GetUnitCargo();
+            if (uc == null) return;
+
+            // head: title and weight
+            Slot slot = slots.Find(x => x.sel == sel && x.rt.gameObject.activeSelf);
+            Ui.SetText(cargoTitle, slot != null ? "CARGO · " + slot.label.text : "CARGO");
+            CargoLimits lim = uc.CargoLimits;
+            Ui.SetText(cargoWeight, $"{UnitConverter.WeightReading(uc.currentMass)} <color=#{Hex(S.Dim)}>/ {UnitConverter.WeightReading(lim.massLimit)}</color>");
+            float frac = lim.massLimit > 0f ? Mathf.Clamp01(uc.currentMass / lim.massLimit) : 0f;
+            massFill.rectTransform.sizeDelta = new Vector2((CargoW - 2f * CargoPad) * frac, 4f);
+            massFill.color = frac > 0.95f ? CargoRed : S.Gold;
+
+            // what is loaded, grouped by kind in load order
+            loadedDefs.Clear(); loadedCounts.Clear();
+            List<UnitDefinition> defs = uc.GetCargoDefinitions();
+            int total = defs?.Count ?? 0;
+            for (int i = 0; i < total; i++)
+            {
+                int g = loadedDefs.IndexOf(defs[i]);
+                if (g < 0) { loadedDefs.Add(defs[i]); loadedCounts.Add(1); }
+                else loadedCounts[g]++;
+            }
+            DrawBay(uc);
+            DrawLoaded(total);
+
+            // what can go in: the game's own list (fits the bay and the weight left, and the base can supply it)
+            addDefs.Clear();
+            var avail = F<List<UnitDefinition>>(ui, "availableUnitList");
+            if (avail != null) addDefs.AddRange(avail);
+            addDefs.Sort((a, b) => b.mass.CompareTo(a.mass)); // heaviest first: tanks above jeeps
+            if (Input.mouseScrollDelta.y != 0f && RectTransformUtility.RectangleContainsScreenPoint(addRows, Input.mousePosition, null))
+                addScroll -= (int)Mathf.Sign(Input.mouseScrollDelta.y);
+            DrawAdds(ui);
+            Paint(clearBtn, total > 0);
+            Paint(doneBtn, true);
+        }
+
+        private static string Hex(Color c) => ColorUtility.ToHtmlStringRGB(c);
+
+        /// <summary>
+        /// The bay seen from above, as the game's editor draws it: its floor (width across, length up) and each
+        /// unit where the game's packer put it. Units of the hovered LOADED row light up.
+        /// </summary>
+        private static void DrawBay(UnitCargo uc)
+        {
+            Vector3 dim = uc.CargoLimits.dimensions;
+            float areaH = bayArea.rect.height - 88f; // BAY label above, dimensions below
+            float scale = dim.x > 0f && dim.z > 0f ? Mathf.Min((BayAreaW - 24f) / dim.x, areaH / dim.z) : 1f;
+            Vector2 size = new Vector2(dim.x * scale, dim.z * scale);
+            bayBounds.sizeDelta = size;
+            bayBounds.anchoredPosition = new Vector2(0f, -(44f + (areaH - size.y) / 2f));
+            Ui.SetText(bayDims, $"{dim.x:0.0} x {dim.z:0.0} x {dim.y:0.0} m");
+
+            int n = 0;
+            if (uc.TryGetCargoRects(out IReadOnlyList<UnitDefinition> units, out IReadOnlyList<Rect> rects))
+            {
+                for (; n < units.Count && n < rects.Count; n++)
+                {
+                    if (n >= bayRects.Count) MakeBayRect(n);
+                    Image img = bayRects[n];
+                    if (!img.gameObject.activeSelf) img.gameObject.SetActive(true);
+                    Rect r = rects[n];
+                    Vector2 c = (r.center + uc.centeringOffset) * scale;
+                    img.rectTransform.anchoredPosition = c;
+                    img.rectTransform.sizeDelta = new Vector2(Mathf.Max(2f, r.width * scale - 2f), Mathf.Max(2f, r.height * scale - 2f));
+                    bool lit = hoverLoaded >= 0 && hoverLoaded < loadedDefs.Count && units[n] == loadedDefs[hoverLoaded];
+                    img.color = lit ? MenuKit.A(S.Gold, 0.55f) : MenuKit.A(S.Blue, 0.32f);
+                    TextMeshProUGUI label = bayLabels[n];
+                    bool fits = r.height * scale >= 24f && r.width * scale >= 44f;
+                    if (label.gameObject.activeSelf != fits) label.gameObject.SetActive(fits);
+                    if (fits) Ui.SetText(label, Short(units[n]));
+                }
+            }
+            for (int i = n; i < bayRects.Count; i++)
+                if (bayRects[i].gameObject.activeSelf) bayRects[i].gameObject.SetActive(false);
+        }
+
+        private static string Short(UnitDefinition d) => string.IsNullOrEmpty(d.code) ? d.unitName : d.code;
+
+        private static void DrawLoaded(int total)
+        {
+            Ui.SetText(loadedCount, total.ToString());
+            bool none = loadedDefs.Count == 0;
+            if (loadedEmpty.gameObject.activeSelf != none) loadedEmpty.gameObject.SetActive(none);
+            hoverLoaded = -1;
+            // more kinds than rows: the wheel over the list scrolls it
+            if (Input.mouseScrollDelta.y != 0f && RectTransformUtility.RectangleContainsScreenPoint(loadedRows, Input.mousePosition, null))
+                loadedScroll -= (int)Mathf.Sign(Input.mouseScrollDelta.y);
+            loadedScroll = Mathf.Clamp(loadedScroll, 0, Mathf.Max(0, loadedDefs.Count - LoadedRows));
+            for (int r = 0; r < LoadedRows; r++)
+            {
+                if (r >= loaded.Count) loaded.Add(MakeLoadedRow(r));
+                CargoRow row = loaded[r];
+                int i = loadedScroll + r;
+                bool on = i < loadedDefs.Count;
+                if (row.rt.gameObject.activeSelf != on) row.rt.gameObject.SetActive(on);
+                if (!on) continue;
+                row.index = i;
+                UnitDefinition d = loadedDefs[i];
+                Ui.SetText(row.name, d.unitName);
+                Ui.SetText(row.extra, $"x{loadedCounts[i]}");
+                Ui.SetText(row.mass, UnitConverter.WeightReading(d.mass * loadedCounts[i]));
+                bool hover = row.hit.hover || row.minus.hit.hover;
+                if (hover) hoverLoaded = i;
+                row.bg.color = hover ? MenuKit.A(S.White, 0.07f) : Color.clear;
+                Paint(row.minus, true);
+            }
+        }
+
+        private static void DrawAdds(CargoManagerUI ui)
+        {
+            Ui.SetText(addCount, addDefs.Count.ToString());
+            bool none = addDefs.Count == 0;
+            if (addEmpty.gameObject.activeSelf != none) addEmpty.gameObject.SetActive(none);
+            int visible = Mathf.Max(1, Mathf.FloorToInt(addRows.rect.height / CargoRowH));
+            addScroll = Mathf.Clamp(addScroll, 0, Mathf.Max(0, addDefs.Count - visible));
+
+            var requested = F<Dictionary<VehicleDefinition, int>>(ui, "requestedVehicles");
+            var airbase = F<Airbase>(ui, "airbase");
+            FactionHQ hq = airbase != null ? airbase.CurrentHQ : null;
+            bool checkSupply = GameManager.gameState != GameState.Editor && hq != null && !hq.ignoreCargoSupply;
+
+            int r = 0;
+            for (int i = addScroll; i < addDefs.Count && r < visible; i++, r++)
+            {
+                if (r >= adds.Count) adds.Add(MakeAddRow(r));
+                CargoRow row = adds[r];
+                if (!row.rt.gameObject.activeSelf) row.rt.gameObject.SetActive(true);
+                row.index = i;
+                UnitDefinition d = addDefs[i];
+                Ui.SetText(row.name, d.unitName);
+                Ui.SetText(row.mass, UnitConverter.WeightReading(d.mass));
+                string supply = "";
+                if (checkSupply && d is VehicleDefinition v)
+                {
+                    int taken = requested != null && requested.TryGetValue(v, out int t) ? t : 0;
+                    supply = $"{hq.GetVehicleSupplyRemaining(v) - taken} LEFT";
+                }
+                Ui.SetText(row.extra, supply);
+                bool drop = d.IsAirdroppable;
+                if (row.chip.gameObject.activeSelf != drop) row.chip.gameObject.SetActive(drop);
+                row.bg.color = row.hit.hover ? MenuKit.A(S.White, 0.07f) : Color.clear;
+            }
+            for (; r < adds.Count; r++)
+                if (adds[r].rt.gameObject.activeSelf) adds[r].rt.gameObject.SetActive(false);
+        }
+
+        // ---------- building ----------
+
+        private static void BuildCargo(Transform t)
+        {
+            cargoRoot = SBox(t, "CargoEditor", S2RightX, BodyY, CargoW, CargoH);
+            cargoRoot.GetComponent<Image>().raycastTarget = true;
+
+            // head
+            cargoTitle = S.Label(cargoRoot, "Title", Fc.Wide, 16, S.Gold, CargoPad, 16, 460, 28, 0.18f);
+            cargoTitle.overflowMode = TextOverflowModes.Ellipsis;
+            cargoWeight = S.Label(cargoRoot, "Weight", Fc.TextBold, 26, S.White, CargoW - CargoPad - 320, 14, 320, 32, 0f, TextAlignmentOptions.MidlineRight);
+            cargoWeight.richText = true;
+            MenuKit.Box(cargoRoot, "MassTrack", CargoPad, 56, CargoW - 2f * CargoPad, 4, S.Line);
+            massFill = MenuKit.Box(cargoRoot, "MassFill", CargoPad, 56, 0, 4, S.Gold);
+
+            // left: the bay floor
+            const float bodyH = CargoH - CargoBodyY - CargoFootH;
+            Image area = MenuKit.Box(cargoRoot, "Bay", CargoPad, CargoBodyY, BayAreaW, bodyH, new Color32(0x10, 0x12, 0x14, 255));
+            bayArea = area.rectTransform;
+            Lbl(bayArea, "BAY", 0, 10, BayAreaW, TextAlignmentOptions.Center);
+            Image floor = Ui.Image(bayArea, "Floor", MenuKit.A(S.White, 0.05f));
+            floor.raycastTarget = false;
+            bayBounds = floor.rectTransform;
+            Vector2 top = new Vector2(0.5f, 1);
+            Ui.Place(bayBounds, top, top, Vector2.zero, new Vector2(100, 100));
+            S.Outline(bayBounds, S.Edge);
+            bayDims = S.Label(bayArea, "Dims", Fc.Text, 22, S.Dim, 0, bodyH - 36, BayAreaW, 28, 0f, TextAlignmentOptions.Center);
+
+            // right: loaded, then what can be added
+            float y = CargoBodyY;
+            loadedCount = Section(cargoRoot, "LOADED", y);
+            y += CargoSecH;
+            loadedRows = MenuKit.TL(cargoRoot, "LoadedRows", CargoRX, y, CargoRW, LoadedRows * CargoRowH);
+            loadedEmpty = S.Label(loadedRows, "Empty", Fc.Text, 24, S.Dim, 12, 0, CargoRW - 24, CargoRowH);
+            loadedEmpty.text = "Nothing loaded. Pick units below.";
+            y += LoadedRows * CargoRowH + 16f;
+            addCount = Section(cargoRoot, "ADD", y);
+            y += CargoSecH;
+            addRows = MenuKit.TL(cargoRoot, "AddRows", CargoRX, y, CargoRW, CargoBodyY + bodyH - y);
+            addRows.gameObject.AddComponent<RectMask2D>();
+            addEmpty = S.Label(addRows, "Empty", Fc.Text, 24, S.Dim, 12, 8, CargoRW - 24, 70, 0f, TextAlignmentOptions.TopLeft);
+            addEmpty.enableWordWrapping = true;
+            addEmpty.text = "Nothing else fits, or this base has no vehicle depot.";
+
+            // foot
+            const float fh = 64f, fy = CargoH - 20f - fh;
+            clearBtn = MakeBtn(cargoRoot, "Clear", CargoRX, fy, fh, "CLEAR ALL", false, ClearAll, size: 18f);
+            doneBtn = MakeBtn(cargoRoot, "Done", 0, fy, fh, "DONE", true, CloseCargo, 180f, 18f);
+            MenuKit.Move(doneBtn.rt, CargoW - CargoPad - 180f, fy, 180f, fh);
+            cargoRoot.gameObject.SetActive(false);
+        }
+
+        /// <summary>A heading over one of the lists: label, count at the right, a rule under them.</summary>
+        private static TextMeshProUGUI Section(Transform parent, string label, float y)
+        {
+            Lbl(parent, label, CargoRX + 12, y + 4, 200);
+            NeonRule.Add(parent, CargoRX, y + CargoSecH - 6, CargoRW);
+            return S.Label(parent, label + "Count", Fc.Wide, 16, S.Dim, CargoRX + CargoRW - 112, y + 4, 100, 24, 0.1f, TextAlignmentOptions.MidlineRight);
+        }
+
+        private static void MakeBayRect(int i)
+        {
+            Image img = Ui.Image(bayBounds, "Unit" + i, MenuKit.A(S.Blue, 0.32f));
+            img.raycastTarget = false;
+            Ui.Place(img.rectTransform, Vector2.zero, new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(10, 10));
+            S.Outline(img.rectTransform, MenuKit.A(S.Blue, 0.8f));
+            var label = S.Label(img.rectTransform, "Name", Fc.Text, 18, S.White, 0, 0, 10, 10, 0f, TextAlignmentOptions.Center);
+            Ui.Fill(label.rectTransform, 2, 0, 2, 0);
+            ShrinkToFit(label, 11f);
+            bayRects.Add(img);
+            bayLabels.Add(label);
+        }
+
+        private static CargoRow Row(RectTransform parent, string name, int r)
+        {
+            var row = new CargoRow();
+            row.bg = MenuKit.Box(parent, name + r, 0, r * CargoRowH, CargoRW, CargoRowH, Color.clear);
+            row.rt = row.bg.rectTransform;
+            row.hit = MenuKit.Hit(row.bg, null);
+            return row;
+        }
+
+        private static CargoRow MakeLoadedRow(int r)
+        {
+            CargoRow row = Row(loadedRows, "Loaded", r);
+            row.name = Cut(row.rt, "Name", Fc.Text, 26, S.White, 12, 0, CargoRW - 12 - 240, CargoRowH);
+            ShrinkToFit(row.name, 17f);
+            row.extra = S.Label(row.rt, "Count", Fc.TextBold, 26, S.Gold, CargoRW - 232, 0, 50, CargoRowH, 0f, TextAlignmentOptions.MidlineRight);
+            row.mass = Cut(row.rt, "Mass", Fc.Text, 24, S.Dim, CargoRW - 176, 0, 116, CargoRowH, TextAlignmentOptions.MidlineRight);
+            row.minus = MakeBtn(row.rt, "Remove", CargoRW - 48, 6, 36, "-", false, () => RemoveOne(row.index), 36f, 20f, 0f);
+            return row;
+        }
+
+        private static CargoRow MakeAddRow(int r)
+        {
+            CargoRow row = Row(addRows, "Add", r);
+            row.hit.click = () => AddUnit(row.index);
+            // columns from the right: mass, supply, AIRDROP; the name gets the rest and shrinks to fit
+            row.name = Cut(row.rt, "Name", Fc.Text, 26, S.White, 12, 0, CargoRW - 12 - 306, CargoRowH);
+            ShrinkToFit(row.name, 17f);
+            row.chip = MenuKit.Box(row.rt, "Airdrop", CargoRW - 298, 11, 94, CargoRowH - 22, MenuKit.A(S.Blue, 0.2f));
+            S.Label(row.chip.rectTransform, "T", Fc.Wide, 11, S.Blue, 0, 0, 94, CargoRowH - 22, 0.06f, TextAlignmentOptions.Center).text = "AIRDROP";
+            row.extra = S.Label(row.rt, "Supply", Fc.Text, 20, S.Dim, CargoRW - 200, 0, 78, CargoRowH, 0f, TextAlignmentOptions.MidlineRight);
+            row.mass = Cut(row.rt, "Mass", Fc.Text, 24, S.Dim, CargoRW - 118, 0, 106, CargoRowH, TextAlignmentOptions.MidlineRight);
+            return row;
+        }
+    }
+}

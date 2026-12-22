@@ -120,6 +120,7 @@ namespace NOWT.UI
         {
             Visible = false;
             previewHover = null;
+            CloseCargo();
             if (search != null && search.isFocused) search.DeactivateInputField();
             RestoreGameMenu();
             HidePreview();
@@ -132,6 +133,7 @@ namespace NOWT.UI
             if (s == step) return;
             if (search != null && search.isFocused) search.DeactivateInputField();
             previewHover = null;
+            CloseCargo();
             step = s;
         }
 
@@ -189,6 +191,15 @@ namespace NOWT.UI
                 if (top != null) tops.Add(top);
             }
             foreach (Transform t in tops) hiddenGroups.Add(Group(t.gameObject, 0f, false, false));
+            // the game's cargo editor is driven from our cargo panel (HangarCargo): keep it hidden wherever it sits
+            var cargoUis = new HashSet<CargoManagerUI>();
+            var sels = F<List<WeaponSelector>>(loadout, "weaponSelectors");
+            if (sels != null)
+                foreach (WeaponSelector s in sels)
+                {
+                    var c = F<CargoManagerUI>(s, "cargoManagerUI");
+                    if (c != null && cargoUis.Add(c)) hiddenGroups.Add(Group(c.gameObject, 0f, false, true));
+                }
             foreach (GameObject keep in new[]
             {
                 F<GameObject>(menu, "contributePanel"), F<GameObject>(menu, "noHangarsPanel"),

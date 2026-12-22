@@ -59,8 +59,8 @@ namespace NOWT.UI
         private Unit wreck;             // the aircraft the missile hit, followed while holding (null after a miss)
         private Vector3 wreckDir;       // world direction from the wreck to the camera, kept from the impact
         private float wreckStartDist;
-        private bool holdIsGun;
-        private bool firstRender;           // the camera has rendered since it was made (telemetry)         // the hold is the kill cam's (a new gun hit may take it; a missile shot's is kept)
+        private bool holdIsGun;         // the hold is the kill cam's (a new gun hit may take it; a missile shot's is kept)
+        private bool firstRender;       // the camera has rendered since it was made (telemetry)
 
         // Kill cam: your gun hits on an aircraft.
         private Aircraft gunTarget;     // non-null while the kill cam follows it
