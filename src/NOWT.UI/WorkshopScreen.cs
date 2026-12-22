@@ -194,7 +194,6 @@ namespace NOWT.UI
             Image wash = Ui.Image(t, "Wash", new Color(0f, 0f, 0f, SS.SettingsWash));
             Ui.Fill(wash.rectTransform);
             wash.raycastTarget = true;
-            SortieCrt.Screen(t);
 
             // header: MENU / WORKSHOP, the Steam line on the right, the lit rule
             var crumb = SS.W(t, "Crumb", 13, S.Dim, X0, 22, 400, 50);
@@ -332,7 +331,6 @@ namespace NOWT.UI
             var fit = c.img.gameObject.AddComponent<AspectRatioFitter>();
             fit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             fit.aspectRatio = 16f / 9f;
-            SortieCrt.Display(pic.transform);
             c.badge = MenuKit.Box(pic.transform, "Sub", 7, 7, 80, 18, S.Gold);
             var bl = SS.W(c.badge.transform, "T", 8, S.Black, 0, 0, 80, 18, TextAlignmentOptions.Center, 0.12f);
             bl.text = "SUBSCRIBED";
@@ -369,7 +367,6 @@ namespace NOWT.UI
             selFit = selImg.gameObject.AddComponent<AspectRatioFitter>();
             selFit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             selFit.aspectRatio = 16f / 9f;
-            SortieCrt.Display(pic);
 
             selTitle = SS.W(detail, "Name", 18, S.Gold, 22, 0, DetW - 44, 30);
             selTitle.enableWordWrapping = true;

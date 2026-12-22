@@ -175,7 +175,6 @@ namespace NOWT.UI
             rt.pivot = new Vector2(0.5f, y);
             rt.anchoredPosition = Vector2.zero;
             rt.sizeDelta = new Vector2(0, h);
-            SortieCrt.Lines(rt);
             // the lit rule on the edge facing the world: along the top band's bottom, the menu band's top
             NeonRule rule = NeonRule.Add(rt, 0, atTop ? h - 2f : 0f, 10f, !atTop);
             RectTransform rr = rule.rectTransform;

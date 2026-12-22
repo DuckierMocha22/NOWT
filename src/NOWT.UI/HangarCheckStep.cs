@@ -28,7 +28,8 @@ namespace NOWT.UI
         private static SBtn toLoadoutBtn2, flyBtn, donateBtn;
         private static TextMeshProUGUI factionName;
         private static readonly TextMeshProUGUI[] factionVals = new TextMeshProUGUI[3];
-        private static RectTransform checkRoot;
+        private static RectTransform checkRoot, checkBox;
+        private const float CheckPad = 28f;
         private static readonly List<(TextMeshProUGUI label, TextMeshProUGUI value, Image rule)> checkRows = new List<(TextMeshProUGUI, TextMeshProUGUI, Image)>();
 
         private static void BuildCheckStep(RectTransform p)
@@ -78,10 +79,11 @@ namespace NOWT.UI
             string[] fl = { "Faction funds", "Faction score", "Nuclear stockpile" };
             for (int i = 0; i < 3; i++) factionVals[i] = InfoRow(fac, fl[i], 96 + i * 40, out _);
 
-            // right: display, CHECK and the list (the display takes what the list leaves)
-            BuildDisplay(p, 2, S3RightX, BodyY, S3RightW, 300);
-            checkLbl = Lbl(p, "CHECK", S3RightX, BodyY + 324);
-            checkRoot = MenuKit.TL(p, "Check", S3RightX, BodyY + 360, S3RightW, 400);
+            // right: open (the game's own hangar camera on the aircraft), CHECK and the list in a panel at the bottom
+            checkBox = SBox(p, "CheckBox", S3RightX, BodyY + 300, S3RightW, 400);
+            NeonOf(checkBox)?.SetFill(new Color(18 / 255f, 20 / 255f, 22 / 255f, 0.88f));
+            checkLbl = Lbl(p, "CHECK", S3RightX + CheckPad, BodyY + 324);
+            checkRoot = MenuKit.TL(p, "Check", S3RightX + CheckPad, BodyY + 360, S3RightW - 2 * CheckPad, 400);
 
             // footer
             toLoadoutBtn2 = MakeBtn(p, "ToLoadout", Pad, FootY, BtnH, "‹ LOADOUT", false, () => GoTo(1), shape: Shape.Back);
@@ -115,7 +117,6 @@ namespace NOWT.UI
             Ui.SetText(factionVals[2], Txt(menu, "warheads"));
             var contribute = F<Button>(menu, "contributeButton");
             Paint(donateBtn, contribute != null && contribute.interactable);
-            Ui.SetText(displayLabels[2], selected != null ? selected.code : "");
             Paint(toLoadoutBtn2, true);
             DrawFly(player, selected);
         }
@@ -177,14 +178,14 @@ namespace NOWT.UI
             if (lv != null && lv.options.Count > 0) items.Add(("Livery", lv.options[Mathf.Clamp(lv.value, 0, lv.options.Count - 1)].text));
 
             const float colGap = 48f, rowH = 56f;
-            float colW = (S3RightW - colGap) / 2f;
+            float colW = (S3RightW - 2 * CheckPad - colGap) / 2f;
             for (int i = 0; i < items.Count; i++)
             {
                 if (i >= checkRows.Count)
                 {
                     var l = Cut(checkRoot, "L" + i, Fc.Text, 26, S.Dim, 0, 0, 10, 44);
                     var v = Cut(checkRoot, "V" + i, Fc.Text, 26, S.White, 0, 0, 10, 44, TextAlignmentOptions.MidlineRight);
-                    var rule = MenuKit.Box(checkRoot, "Rule" + i, 0, 0, colW, 2, MenuKit.A(Neon.Green, 0.55f));
+                    var rule = MenuKit.Box(checkRoot, "Rule" + i, 0, 0, colW, 2, Neon.Faint(0.55f));
                     checkRows.Add((l, v, rule));
                 }
                 var (label, value, line) = checkRows[i];
@@ -198,12 +199,12 @@ namespace NOWT.UI
                 MenuKit.Move(value.rectTransform, x + lw + 16f, y, colW - lw - 16f, 44);
                 MenuKit.Move(line.rectTransform, x, y + 48f, colW, 2);
             }
-            // the list sits on the bottom of the body, CHECK over it, the display takes the rest
+            // the panel sits on the bottom of the body: CHECK, then the list
             float listH = Mathf.Ceil(items.Count / 2f) * rowH;
-            float listY = BodyY + S3BodyH - listH;
-            MenuKit.Move(checkRoot, S3RightX, listY, S3RightW, listH);
-            checkLbl.rectTransform.anchoredPosition = new Vector2(S3RightX, -(listY - 40f));
-            SetDisplaySize(2, S3RightW, Mathf.Max(200f, listY - 40f - 24f - BodyY));
+            float listY = BodyY + S3BodyH - 24f - listH;
+            MenuKit.Move(checkRoot, S3RightX + CheckPad, listY, S3RightW - 2 * CheckPad, listH);
+            checkLbl.rectTransform.anchoredPosition = new Vector2(S3RightX + CheckPad, -(listY - 40f));
+            MenuKit.Move(checkBox, S3RightX, listY - 64f, S3RightW, listH + 88f);
             for (int i = items.Count; i < checkRows.Count; i++)
             {
                 var (label, value, line) = checkRows[i];

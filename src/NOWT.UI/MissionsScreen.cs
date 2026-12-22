@@ -225,7 +225,6 @@ namespace NOWT.UI
             Image wash = Ui.Image(t, "Wash", new Color(0f, 0f, 0f, SS.SettingsWash));
             Ui.Fill(wash.rectTransform);
             wash.raycastTarget = true;
-            SortieCrt.Screen(t);
 
             // header: MENU / MISSIONS, the counts on the right, the lit rule
             var crumb = SS.W(t, "Crumb", 13, S.Dim, X0, 22, 400, 50);
@@ -344,7 +343,6 @@ namespace NOWT.UI
             previewFit = preview.gameObject.AddComponent<AspectRatioFitter>();
             previewFit.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
             previewFit.aspectRatio = 16f / 9f;
-            SortieCrt.Display(pic);
 
             selName = SS.W(detail, "Name", 18, S.Gold, 22, 0, DetW - 44, 30);
             selName.enableWordWrapping = true;
@@ -421,7 +419,7 @@ namespace NOWT.UI
             r.name.enableWordWrapping = false;
             r.tags = SS.W(r.bg.transform, "Tags", 11, S.Dim, 0, 0, 300, RowH, TextAlignmentOptions.MidlineRight, 0.12f);
             r.tags.enableWordWrapping = false;
-            r.src = SS.W(r.bg.transform, "Src", 11, Neon.Green, 0, 0, 120, RowH, TextAlignmentOptions.MidlineLeft, 0.12f);
+            r.src = SS.W(r.bg.transform, "Src", 11, S.Body, 0, 0, 120, RowH, TextAlignmentOptions.MidlineLeft, 0.12f);
             r.src.enableWordWrapping = false;
             Row rr = r;
             r.hit = MenuKit.Hit(r.bg, () => ClickRow(rr));

@@ -109,8 +109,7 @@ namespace NOWT.UI
                     forPhysical = mgr;
                     nextPhysicalScan = Time.unscaledTime + 1f;
                     int before = physicalRenderers.Count;
-                    CollectPhysical(mgr);
-                    if (physicalRenderers.Count != before)
+                    CollectPhysical(mgr);                    if (physicalRenderers.Count != before)
                         Plugin.Log.LogInfo($"HUD: hiding {physicalRenderers.Count} renderer(s) of the game's 3D HUD gauges.");
                 }
             }
@@ -137,7 +136,15 @@ namespace NOWT.UI
                     if (app == null) continue;
                     Type legacy = app.LegacyAppType;
                     if (legacy == null || !ReplacedApps.Contains(legacy.Name)) continue;
-                    physicalRenderers.AddRange(app.GetComponentsInChildren<Renderer>(true));
+                    // The weapon reticle (gun lead pip, missile seeker, ...) is spawned under the HUD's reticle
+                    // mount, which can sit inside a replaced gauge: never hide those.
+                    Transform mount = SceneSingleton<NuclearOption.PhysicalHUD.PhysicalHUDCenter>.i?.ReticleMountPoint;
+                    foreach (Renderer r in app.GetComponentsInChildren<Renderer>(true))
+                    {
+                        if (r.GetComponentInParent<NuclearOption.PhysicalHUD.PhysicalHUDWeaponState>(true) != null) continue;
+                        if (mount != null && r.transform.IsChildOf(mount)) continue;
+                        physicalRenderers.Add(r);
+                    }
                 }
             }
             catch (Exception e)

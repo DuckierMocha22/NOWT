@@ -27,8 +27,10 @@ namespace NOWT.UI
         internal static AircraftSelectionMenu menu;
         public static bool Visible { get; private set; }
 
-        // layout: the 960x540 board at 2x, on a canvas of S.RefW x S.RefH (larger than 1920x1080, so it draws smaller)
-        private const float W = S.RefW, H = S.RefH, Pad = 48f, Gap = 32f, BodyY = 104f, BtnH = 80f;
+        // layout: the 960x540 board at 2x, on a canvas larger than 1920x1080 (so it draws smaller): the Sortie
+        // screens' scale, and the hangar at 85% of that
+        private const float HScale = S.Scale * 0.85f;
+        private const float W = 1920f / HScale, H = 1080f / HScale, Pad = 48f, Gap = 32f, BodyY = 104f, BtnH = 80f;
         private const float FootY = H - 40f - BtnH;     // footer buttons
         private const float BodyH = FootY - 8f - BodyY; // steps 1 and 2
 
@@ -143,6 +145,8 @@ namespace NOWT.UI
 
             for (int i = 0; i < pages.Length; i++)
                 if (pages[i].gameObject.activeSelf != (i == step)) pages[i].gameObject.SetActive(i == step);
+            // steps 1 and 2 fade the whole hangar view; the check step leaves the aircraft clear (dark only behind the left column and the bottom)
+            if (washFull.enabled != (step != 2)) { washFull.enabled = step != 2; washLeft.enabled = washBottom.enabled = step == 2; }
             DrawHeader();
             if (step != 1) previewHover = null;
             switch (step)
@@ -400,6 +404,7 @@ namespace NOWT.UI
             public TextMeshProUGUI label;
             public Hit hit;
             public bool enabled = true, gold;
+            public bool solid;    // a gold NEXT-shaped button: solid gold with dark text (the boards' .nexti)
             public float fill;    // resting gold tint (Fly)
             public float padL, padR;
             public Color? tubeOverride; // red while a delete waits for its confirm
@@ -408,7 +413,7 @@ namespace NOWT.UI
         internal static SBtn MakeBtn(Transform p, string name, float x, float y, float h, string text, bool gold, Action click,
             float w = 0f, float size = 22f, float spacing = 0.14f, Shape shape = Shape.Box)
         {
-            var b = new SBtn { gold = gold };
+            var b = new SBtn { gold = gold, solid = gold && shape == Shape.Next };
             b.bg = MenuKit.Box(p, name, x, y, 10, h, Color.clear);
             b.rt = b.bg.rectTransform;
             b.neon = Neon.Add(b.rt, gold, behind: true);
@@ -445,17 +450,28 @@ namespace NOWT.UI
         private static float LabelW(SBtn b, float w) => b.padL == b.padR ? w : Mathf.Max(10f, w - b.padL - b.padR);
 
         private static readonly Color HoverFill = new Color32(0x22, 0x25, 0x29, 255);
+        private static readonly Color NextText = new Color32(0x0A, 0x0A, 0x0A, 255);
+
+        private static readonly Color BtnBack = new Color(18 / 255f, 20 / 255f, 22 / 255f, 0.9f);
 
         internal static void Paint(SBtn b, bool enabled)
         {
             b.enabled = enabled;
             bool hot = enabled && b.hit.hover;
-            b.neon.SetFill(!enabled ? Color.clear
-                : b.gold ? MenuKit.A(S.Gold, hot ? 0.2f : b.fill)
-                : hot ? MenuKit.A(S.White, 0.08f) : Color.clear);
+            if (b.solid && enabled && b.tubeOverride == null)
+            {
+                b.neon.SetFill(hot ? Color.Lerp(S.Gold, S.White, 0.18f) : S.Gold);
+                b.neon.SetTube(Color.clear, Color.clear, 0f);
+                b.label.color = NextText;
+                return;
+            }
+            // outline buttons sit on a dark panel so they read over the game's hangar view
+            b.neon.SetFill(!enabled ? BtnBack
+                : b.gold ? Color.Lerp(BtnBack, S.Gold, hot ? 0.2f : b.fill)
+                : hot ? Color.Lerp(BtnBack, S.White, 0.08f) : BtnBack);
             b.label.color = !enabled ? S.Faint : b.tubeOverride ?? (b.gold ? S.Gold : S.White);
             if (b.tubeOverride is Color t) b.neon.SetTube(t, Color.Lerp(t, Color.white, 0.7f));
-            else if (!enabled) b.neon.SetTube(Neon.Dark, Neon.Dark, 0f);
+            else if (!enabled) b.neon.SetTube(Neon.Line, Neon.Line, 0f);
             else b.neon.SetGold(b.gold);
         }
 
@@ -496,7 +512,7 @@ namespace NOWT.UI
         /// A vertical scroll area with a thin bar at its right edge. Content is placed top-left. barX/barY/barH place
         /// the bar elsewhere (the roster's area reaches past its tiles for their glow; its bar sits by the tiles).
         /// </summary>
-        private static ScrollRect Scroller(Transform p, string name, float x, float y, float w, float h, out RectTransform content,
+        internal static ScrollRect Scroller(Transform p, string name, float x, float y, float w, float h, out RectTransform content,
             float barX = float.NaN, float barY = float.NaN, float barH = float.NaN)
         {
             Image vp = MenuKit.Box(p, name, x, y, w, h, Color.clear);
@@ -587,6 +603,34 @@ namespace NOWT.UI
             if (scaler.matchWidthOrHeight != m) scaler.matchWidthOrHeight = m;
         }
 
+        private static Image washFull;
+        private static RawImage washLeft, washBottom;
+
+        /// <summary>A full-screen black fade: alpha a up to `hold` of the way across (or up from the bottom), down to 0 at `end`.</summary>
+        private static RawImage Ramp(Transform p, string name, bool across, float a, float hold, float end)
+        {
+            const int N = 256;
+            var tex = new Texture2D(across ? N : 1, across ? 1 : N, TextureFormat.RGBA32, false)
+                { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear, hideFlags = HideFlags.HideAndDontSave };
+            bool linear = QualitySettings.activeColorSpace == ColorSpace.Linear;
+            for (int i = 0; i < N; i++)
+            {
+                float t = (i + 0.5f) / N; // texture rows run bottom-up, as the fade does
+                float v = a * (1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(hold, end, t)));
+                if (linear) v = 1f - Mathf.Pow(1f - v, 2.2f); // looks as the board does (the game blends in linear space)
+                tex.SetPixel(across ? i : 0, across ? 0 : i, new Color(0f, 0f, 0f, v));
+            }
+            tex.Apply();
+            var go = new GameObject(name, typeof(RectTransform), typeof(RawImage));
+            go.layer = 5;
+            go.transform.SetParent(p, false);
+            var img = go.GetComponent<RawImage>();
+            img.texture = tex;
+            img.raycastTarget = false;
+            Ui.Fill(img.rectTransform);
+            return img;
+        }
+
         private static void Build()
         {
             root = new GameObject("NOWT.HangarScreen");
@@ -602,11 +646,17 @@ namespace NOWT.UI
             FitAspect();
             root.AddComponent<GraphicRaycaster>();
 
-            // black over the whole screen (the 3D hangar is replaced by the flat display), the 1920x1080 layout centred on it
-            Image black = Ui.Image(root.transform, "Black", S.Black);
+            // a clear full-screen layer that takes the clicks, over the game's own hangar view; the fades on it; the layout centred on it
+            Image black = Ui.Image(root.transform, "Black", Color.clear);
             Ui.Fill(black.rectTransform);
             black.raycastTarget = true;
-            SortieCrt.Screen(root.transform); // green scanlines, a faint glow and the rolling band
+            washFull = Ui.Image(root.transform, "Wash", new Color(0f, 0f, 0f, SettingsScreen.SettingsWash));
+            Ui.Fill(washFull.rectTransform);
+            washFull.raycastTarget = false;
+            // the check step's fades, as on its board: 60% black over the left 24% of the screen, gone by 38%; 50% at the bottom, gone a third of the way up
+            washLeft = Ramp(root.transform, "WashLeft", true, 0.6f, 330f / 1371f, 520f / 1371f);
+            washBottom = Ramp(root.transform, "WashBottom", false, 0.5f, 0f, 260f / 771f);
+            washLeft.enabled = washBottom.enabled = false;
             frame = Ui.Place(Ui.Rect("Frame", root.transform), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(W, H));
 
             for (int i = 0; i < 3; i++) pages[i] = MenuKit.TL(frame, "Step" + (i + 1), 0, 0, W, H);
@@ -614,7 +664,7 @@ namespace NOWT.UI
             BuildAircraftStep(pages[0]);
             BuildLoadoutStep(pages[1]);
             BuildCheckStep(pages[2]);
-            BuildPreview(displays[0]);
+            BuildPreview(displays[1]);
             Plugin.Log.LogInfo("Hangar screen built.");
         }
     }

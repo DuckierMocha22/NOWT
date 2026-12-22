@@ -56,7 +56,6 @@ namespace NOWT.UI
             };
             // green and dark scanlines with a band sweeping left to right (the screen's own band rolls down)
             bg.gameObject.AddComponent<RectMask2D>();
-            SortieCrt.Display(bg.transform);
             displayLabels[i] = S.Label(bg.transform, "Label", Fc.Wide, 18, new Color(207 / 255f, 232 / 255f, 224 / 255f, 0.75f), 24, 18, w - 48, 24, 0.14f);
             // the lit outline goes over everything in the box, outside the box's clip so its glow shows
             displayNeon[i] = MenuKit.TL(p, "DisplayNeon", x, y, w, h);
@@ -96,6 +95,7 @@ namespace NOWT.UI
             {
                 // the view sits in the current step's display, under its scanlines (left of the weapon card on step 2)
                 RectTransform host = displays[step];
+                if (host == null) { previewView.enabled = false; HidePreview(); return; } // the check step has no display
                 if (previewView.transform.parent != host)
                 {
                     previewView.transform.SetParent(host, false);
@@ -115,6 +115,7 @@ namespace NOWT.UI
                 if (live != null && live.definition != def) live = null;
                 // a hovered weapon row takes over the display: the single round (missile, bomb), else the whole mount
                 GameObject weapon = previewHover != null ? (previewHover.info != null && previewHover.info.weaponPrefab != null ? previewHover.info.weaponPrefab : previewHover.prefab) : null;
+                if (weapon == null) { previewView.enabled = false; HidePreview(); return; } // weapons only: the aircraft is the game's own hangar view
                 if (weapon != null)
                 {
                     if (weapon != previewWeapon)

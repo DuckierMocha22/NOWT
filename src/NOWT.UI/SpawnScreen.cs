@@ -110,7 +110,7 @@ namespace NOWT.UI
         private static readonly RectTransform[] panels = new RectTransform[4];
 
         private class Row { public Image bg, line; public Neon neon; public TextMeshProUGUI grid, name, status; public Hit hit; public BaseInfo info; }
-        private class TabBtn { public Image bg; public TextMeshProUGUI label; public Hit hit; }
+        private class TabBtn { public Image bg, under; public TextMeshProUGUI label; public Hit hit; }
         private class Seg { public Image bg; public Neon neon; public TextMeshProUGUI label; public Hit hit; }
 
         public static void LateUpdate()
@@ -406,7 +406,6 @@ namespace NOWT.UI
             MenuKit.Box(t, "WashLeft", -Far, Top, Far + MapX, MapS, wash).raycastTarget = false;
             MenuKit.Box(t, "WashRight", MapX + MapS, Top, Far + 1920 - MapX - MapS, MapS, wash).raycastTarget = false;
             RectTransform crt = MenuKit.TL(t, "Crt", -Far, -Far, 1920 + 2 * Far, 1080 + 2 * Far);
-            SortieCrt.Screen(crt);
 
             BuildHeader(t);
             BuildList(t);
@@ -423,7 +422,7 @@ namespace NOWT.UI
             crumb = SS.W(t, "Crumb", 13, S.Dim, X0, 22, 900, 50, TextAlignmentOptions.MidlineLeft, 0.1f);
             crumbTitle = SS.W(t, "CrumbTitle", 13, S.Gold, X0, 22, 600, 50, TextAlignmentOptions.MidlineLeft, 0.1f);
             crumbTitle.text = "SELECT AIRBASE";
-            clock = SS.W(t, "Clock", 20, Neon.Green, 760, 22, 400, 50, TextAlignmentOptions.Center, 0.16f);
+            clock = SS.W(t, "Clock", 20, S.White, 760, 22, 400, 50, TextAlignmentOptions.Center, 0.16f);
             headRight = MenuKit.TL(t, "Side", 1186, 22, R - 1186, 50);
             NeonRule.Add(t, X0, 80, R - X0);
         }
@@ -498,7 +497,7 @@ namespace NOWT.UI
                 SS.W(card, "K", 10, S.Dim, 14, 10 + i * 26, 110, 26, TextAlignmentOptions.MidlineLeft, 0.12f).text = CountShort[i];
                 cardVals[i] = SS.L(card, "V", 19, S.White, 190 - 14 - 60, 10 + i * 26, 60, 26, TextAlignmentOptions.MidlineRight);
             }
-            mapGrid = SS.W(mapBox, "Grid", 12, Neon.Green, MapS - 16 - 200, MapS - 14 - 28, 200, 28, TextAlignmentOptions.MidlineRight, 0.18f);
+            mapGrid = SS.W(mapBox, "Grid", 12, S.Dim, MapS - 16 - 200, MapS - 14 - 28, 200, 28, TextAlignmentOptions.MidlineRight, 0.18f);
         }
 
         /// <summary>A white ring with a soft glow both ways (tinted gold by the RawImage).</summary>
@@ -543,7 +542,7 @@ namespace NOWT.UI
 
         private static void BuildFooter(Transform t)
         {
-            prompt = SS.W(t, "Prompt", 14, Neon.Green, X0, FootY, 500, FootH, TextAlignmentOptions.MidlineLeft, 0.14f);
+            prompt = SS.W(t, "Prompt", 14, S.Body, X0, FootY, 500, FootH, TextAlignmentOptions.MidlineLeft, 0.14f);
             goBtn = HangarScreen.MakeBtn(t, "Go", 0, FootY, FootH, "TO HANGAR ›", true, GoHangar, size: 15f, shape: HangarScreen.Shape.Next);
             float gw = goBtn.rt.sizeDelta.x;
             MenuKit.Move(goBtn.rt, R - gw, FootY, gw, FootH);
@@ -598,12 +597,14 @@ namespace NOWT.UI
             Image box = SS.NBox(t, "Panels", RightX, TabY, RightW, TabH, out _, SS.Cut);
             box.raycastTarget = true;
             tabBox = box.rectTransform;
-            MenuKit.Box(tabBox, "TabRule", 14, 52, RightW - 28, 1, MenuKit.A(Neon.Green, 0.55f));
+            MenuKit.Box(tabBox, "TabRule", 14, 52, RightW - 28, 1, Neon.Faint(0.55f));
             for (int i = 0; i < 4; i++)
             {
                 var b = new TabBtn();
                 b.bg = MenuKit.Box(tabBox, "Tab", 0, 10, 60, 42, Color.clear);
                 b.label = SS.W(b.bg.transform, "T", 13, S.Dim, 0, 0, 60, 42, TextAlignmentOptions.Center, 0.12f);
+                b.under = MenuKit.Box(b.bg.transform, "Under", 0, 38, 60, 4, S.Gold); // the picked tab's gold underline
+                b.under.raycastTarget = false;
                 int idx = i;
                 b.hit = MenuKit.Hit(b.bg, () => SelectTab(idx));
                 tabs.Add(b);
@@ -636,6 +637,7 @@ namespace NOWT.UI
                 float w = S.Width(b.label) + 24f;
                 MenuKit.Move(b.bg.rectTransform, x, 10, w, 42);
                 b.label.rectTransform.sizeDelta = new Vector2(w, 42);
+                b.under.rectTransform.sizeDelta = new Vector2(w, 4);
                 b.label.color = i == tab ? S.Gold : b.hit.hover ? S.White : S.Dim;
                 x += w;
             }
@@ -671,7 +673,7 @@ namespace NOWT.UI
             float w = PanelW - 12;
             r.bg = MenuKit.Box(misContent, "Obj", 0, 0, w, 42, Color.clear);
             r.line = MenuKit.Box(r.bg.transform, "Line", 0, 41, w, 1, SS.RowLine);
-            r.caret = SS.W(r.bg.transform, "Caret", 11, Neon.Green, 0, 0, 20, 42);
+            r.caret = SS.W(r.bg.transform, "Caret", 11, S.Dim, 0, 0, 20, 42);
             r.name = SS.L(r.bg.transform, "Name", 19, S.Body, 24, 0, w - 24 - 170, 42);
             r.name.overflowMode = TextOverflowModes.Ellipsis;
             r.name.enableWordWrapping = false;
@@ -879,7 +881,7 @@ namespace NOWT.UI
 
             bool defeat = GameManager.gameResolution == GameResolution.Defeat;
             Ui.SetText(prompt, defeat ? "MISSION FAILED · NO SPAWN POINTS" : home == null ? "SELECT HOME AIRBASE" : "HOME AIRBASE SET");
-            prompt.color = defeat ? S.Red : Neon.Green;
+            prompt.color = defeat ? S.Red : S.Body;
             Ui.SetText(listCount, bases.Count + (bases.Count == 1 ? " BASE" : " BASES"));
             LayoutTabs();
         }
@@ -1153,7 +1155,11 @@ namespace NOWT.UI
             if (card.gameObject.activeSelf != place) card.gameObject.SetActive(place);
 
             // tabs hover, the button
-            for (int i = 0; i < tabs.Count; i++) tabs[i].label.color = i == tab ? S.Gold : tabs[i].hit.hover ? S.White : S.Dim;
+            for (int i = 0; i < tabs.Count; i++)
+            {
+                tabs[i].label.color = i == tab ? S.Gold : tabs[i].hit.hover ? S.White : S.Dim;
+                if (tabs[i].under.enabled != (i == tab)) tabs[i].under.enabled = i == tab;
+            }
             HangarScreen.Paint(goBtn, CanGo);
         }
     }

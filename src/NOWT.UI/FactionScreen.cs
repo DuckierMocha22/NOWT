@@ -15,7 +15,7 @@ namespace NOWT.UI
     /// is open in Join mode. The mission's world stays behind under a 60% black wash with the green scanlines.
     /// One cut neon card per faction (emblem, name, score; gold on hover, a click joins), the hint line, and the
     /// footer: ‹ QUIT MISSION on the left, SETTINGS and SPECTATE on the right. Every action goes through the
-    /// game's own menu (its buttons and JoinFactionCallback). The scoreboard (Leaderboard mode) stays the game's.
+    /// game's own menu (its buttons and JoinFactionCallback). The scoreboard (Leaderboard mode) is PauseScreen's.
     /// </summary>
     internal static class FactionScreen
     {
@@ -45,12 +45,6 @@ namespace NOWT.UI
         private static readonly List<Card> cards = new List<Card>();
         private static readonly List<FactionHQ> shownHqs = new List<FactionHQ>();
 
-        // the game's menu, hidden while ours shows
-        private static CanvasGroup group;
-        private static bool groupAdded;
-        private static float oldAlpha = 1f;
-        private static bool oldRaycasts = true, hiding;
-
         public static void LateUpdate()
         {
             if (failed) return;
@@ -60,11 +54,11 @@ namespace NOWT.UI
                 failed = true;
                 Plugin.Log.LogError($"Faction screen error, using the game's own from now on: {e}");
                 if (root != null) root.SetActive(false);
-                ShowGameMenu();
+                LeaderboardVeil.Want(LeaderboardVeil.Join, null);
             }
         }
 
-        private static MenuMode Mode => menu == null ? MenuMode.Leaderboard : Traverse.Create(menu).Field("currentMode").GetValue<MenuMode>();
+        internal static MenuMode Mode => menu == null ? MenuMode.Leaderboard : Traverse.Create(menu).Field("currentMode").GetValue<MenuMode>();
 
         /// <summary>The game's own quit confirm (host with other players) shows in its menu: let it be seen.</summary>
         private static bool QuitConfirmOpen()
@@ -75,7 +69,7 @@ namespace NOWT.UI
             return panel != null && panel.activeInHierarchy;
         }
 
-        private static bool GameCanvasOn()
+        internal static bool GameCanvasOn()
         {
             Canvas c = menu.GetComponentInParent<Canvas>();
             return c == null || (c.rootCanvas.enabled && c.rootCanvas.gameObject.activeInHierarchy);
@@ -91,36 +85,14 @@ namespace NOWT.UI
             if (!show)
             {
                 if (root != null && root.activeSelf) root.SetActive(false);
-                ShowGameMenu();
+                LeaderboardVeil.Want(LeaderboardVeil.Join, null);
                 return;
             }
             if (root == null) Build();
             if (!root.activeSelf) root.SetActive(true);
-            HideGameMenu();
+            LeaderboardVeil.Want(LeaderboardVeil.Join, menu);
             Refresh();
             Paint();
-        }
-
-        private static void HideGameMenu()
-        {
-            if (hiding && group != null) return;
-            group = menu.GetComponent<CanvasGroup>();
-            groupAdded = group == null;
-            if (groupAdded) group = menu.gameObject.AddComponent<CanvasGroup>();
-            else { oldAlpha = group.alpha; oldRaycasts = group.blocksRaycasts; }
-            group.alpha = 0f;
-            group.blocksRaycasts = false;
-            hiding = true;
-        }
-
-        private static void ShowGameMenu()
-        {
-            if (!hiding) return;
-            hiding = false;
-            if (group == null) return;
-            if (groupAdded) UnityEngine.Object.Destroy(group);
-            else { group.alpha = oldAlpha; group.blocksRaycasts = oldRaycasts; }
-            group = null;
         }
 
         // ---------- build ----------
@@ -134,7 +106,6 @@ namespace NOWT.UI
             Image wash = Ui.Image(t, "Wash", new Color(0f, 0f, 0f, SettingsScreen.SettingsWash));
             Ui.Fill(wash.rectTransform);
             wash.raycastTarget = true;
-            SortieCrt.Screen(t);
             frame = Ui.Place(Ui.Rect("Frame", t), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), Vector2.zero, new Vector2(W, H));
 
             // header: SELECT FACTION on the left, the mission in the middle
@@ -223,8 +194,8 @@ namespace NOWT.UI
             c.name.overflowMode = TextOverflowModes.Ellipsis;
             c.name.text = (hq.faction != null ? hq.faction.factionExtendedName : hq.name ?? "").ToUpperInvariant();
             ny += 40 + 28;
-            Image rule = MenuKit.Box(c.rt, "Rule", CardPad, ny, iw, 2, Neon.Green);
-            rule.color = MenuKit.A(Neon.Green, 0.45f);
+            Image rule = MenuKit.Box(c.rt, "Rule", CardPad, ny, iw, 2, Neon.Line);
+            rule.color = Neon.Faint(0.45f);
             ny += 2 + 24;
             float sx = CardPad + (cutLeft ? CardCut : 0f);
             var lbl = HangarScreen.Lbl(c.rt, "SCORE", sx, ny + 8, 140);

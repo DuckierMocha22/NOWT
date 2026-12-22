@@ -165,10 +165,15 @@ namespace NOWT.UI
     {
         public bool hover;
         public Action click;
+        public Action<PointerEventData> rightClick;
         public Action<PointerEventData> drag; // also called on pointer down
         public void OnPointerEnter(PointerEventData e) => hover = true;
         public void OnPointerExit(PointerEventData e) => hover = false;
-        public void OnPointerClick(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) click?.Invoke(); }
+        public void OnPointerClick(PointerEventData e) 
+        {
+            if (e.button == PointerEventData.InputButton.Left) click?.Invoke();
+            else if (e.button == PointerEventData.InputButton.Right) rightClick?.Invoke(e);
+        }
         public void OnPointerDown(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) drag?.Invoke(e); }
         public void OnDrag(PointerEventData e) { if (e.button == PointerEventData.InputButton.Left) drag?.Invoke(e); }
         private void OnDisable() => hover = false;

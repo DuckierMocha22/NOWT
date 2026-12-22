@@ -21,7 +21,7 @@ namespace NOWT.UI
         private const float GlowM = 22f, GlowV = 10f; // the roster's clip reaches this far round the tiles so their glow shows (less than a row gap up and down, or the next row peeks in)
         // the right column stacks up from the bottom of the body; the display takes what's left at the top
         private const float S1Bottom = BodyY + BodyH, AboutH = 190f, AboutY = S1Bottom - 416f, NameY = S1Bottom - 504f;
-        private const float StatY = S1Bottom - 202f, BuyY = S1Bottom - 100f, Display1H = NameY - 24f - BodyY;
+        private const float StatY = S1Bottom - 202f, BuyY = S1Bottom - 100f;
 
         private static TMP_InputField search;
         private static string query = "";
@@ -84,8 +84,7 @@ namespace NOWT.UI
             noMatch.text = "No aircraft match";
             BuildSavedList(p);
 
-            // right: display, name, description, figures, buttons
-            BuildDisplay(p, 0, S1RightX, BodyY, S1RightW, Display1H);
+            // right: name, description, figures, buttons (open above them: the game's own hangar view)
             acName = S.Label(p, "Name", Fc.Wide, 52, S.White, S1RightX, NameY, S1RightW, 68, 0.06f);
             acName.enableAutoSizing = true;
             acName.fontSizeMin = 26f;
@@ -128,7 +127,6 @@ namespace NOWT.UI
             if (code.Length > 0 && sub.StartsWith(code, StringComparison.OrdinalIgnoreCase)) sub = sub.Substring(code.Length).Trim(' ', '-');
             Ui.SetText(acName, code.Length == 0 ? full : sub.Length == 0 ? code
                 : $"{code}<size=46%><cspace=0.34em><color=#F2C14E>   {sub.ToUpperInvariant()}</color></cspace></size>");
-            Ui.SetText(displayLabels[0], code);
 
             string text = Txt(menu, "info");
             if (about.text != text)

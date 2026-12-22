@@ -22,7 +22,7 @@ namespace NOWT.UI
         private const float HpW = 420f, S2RightX = Pad + HpW + Gap, S2RightW = W - Pad - S2RightX, InGap = 24f;
         private const float TypeW = 260f, TypeRowH = 60f, WListX = S2RightX + TypeW + InGap, WListW = 540f;
         private const float QtyW = 68f, ValueW = 124f, ColGap = 16f, HeadRowH = 40f;
-        private const float DispX = WListX + WListW + InGap, DispW = W - Pad - DispX;
+        private const float DispW = 720f, DispH = 800f, DispX = W - Pad - DispW; // a fixed window, top right of the screen (360x400 on the board)
         private const float OptH = 52f, GroupH = 40f, StripH = 148f;
         private const float CardH = 92f, CardGap = 8f, CardStripH = 34f, CardCutX = 52f;
         private const float MenuCutX = 40f, MenuCutY = 56f, MenuPadB = 48f, NoteH = 60f;
@@ -125,7 +125,7 @@ namespace NOWT.UI
             listNote.lineSpacing = -10f;
             listNote.text = "Every weapon for this pylon, grouped by type. Typing filters by name.";
 
-            BuildDisplay(p, 1, DispX, BodyY, DispW, BodyH);
+            BuildDisplay(p, 1, DispX, BodyY, DispW, DispH);
             BuildStrip(displays[1]);
 
             toAircraftBtn = MakeBtn(p, "ToAircraft", Pad, FootY, BtnH, "‹ AIRCRAFT", false, () => GoTo(0), shape: Shape.Back);
@@ -251,7 +251,7 @@ namespace NOWT.UI
                 s.neon.SetGold(on);
                 s.neon.SetFill(s.hit.hover && !on && s.usable ? HoverFill : S.BoxBg);
                 s.strip.color = on ? CardStripSel : CardStrip;
-                s.stripLine.color = on ? MenuKit.A(S.Gold, 0.55f) : MenuKit.A(Neon.Green, 0.5f);
+                s.stripLine.color = on ? MenuKit.A(S.Gold, 0.55f) : Neon.Faint(0.5f);
                 MenuKit.Move(s.value.rectTransform, 20, CardStripH, HpW - 20 - CardCutX - 8, ch - CardStripH - 2);
             }
             for (int i = n; i < slots.Count; i++)
@@ -266,7 +266,7 @@ namespace NOWT.UI
             if (selType != AllTypes && types.FindIndex(t => t.group == selType) < 0) selType = types.Count > 0 ? types[0].group : AllTypes;
             DrawTypes(colH, open);
             DrawList(colH);
-            SetDisplaySize(1, DispW, colH);
+            SetDisplaySize(1, DispW, DispH);
             previewInset = DrawStrip() ? StripH : 0f;
 
             // after a weapon or livery change, film the hangar aircraft again once it carries the new loadout
@@ -289,7 +289,7 @@ namespace NOWT.UI
             s.neon = Neon.Add(s.rt, behind: true);
             // the name strip on top, the fitted weapon below
             s.strip = MenuKit.Box(s.rt, "Strip", 2, 2, HpW - 4, CardStripH - 2, CardStrip);
-            s.stripLine = MenuKit.Box(s.rt, "StripLine", 2, CardStripH, HpW - 4, 2, MenuKit.A(Neon.Green, 0.5f));
+            s.stripLine = MenuKit.Box(s.rt, "StripLine", 2, CardStripH, HpW - 4, 2, Neon.Faint(0.5f));
             s.label = S.Label(s.rt, "Label", Fc.Wide, 16, S.Dim, 20, 3, HpW - 40, CardStripH - 2, 0.18f);
             s.label.overflowMode = TextOverflowModes.Ellipsis;
             s.value = Cut(s.rt, "Value", Fc.Text, 28, S.White, 20, CardStripH, HpW - 80, CardH - CardStripH);
@@ -717,19 +717,27 @@ namespace NOWT.UI
             strip.gameObject.SetActive(false);
         }
 
-        /// <summary>Figures for the weapon row under the pointer (that weapon goes on the display). True while shown.</summary>
+        /// <summary>
+        /// The display shows weapons only: the weapon row under the pointer, else the open pylon's fitted weapon, with
+        /// its figures along the bottom. No weapon, no display. True while shown.
+        /// </summary>
         private static bool DrawStrip()
         {
             WeaponMount m = null;
             int option = -1;
             if (selSlot > 0)
+            {
                 foreach (OptRow row in optRows)
                     if (row.rt.gameObject.activeSelf && row.option >= 0 && row.hit.hover) { option = row.option; m = MountAt(selSlot, option); break; }
+                TMP_Dropdown dd = m == null ? SlotDropdown(selSlot) : null;
+                if (dd != null && dd.value >= 0) { option = dd.value; m = MountAt(selSlot, option); }
+            }
             previewHover = m != null && m.info != null ? m : null;
-            if (previewHover == null)
+            bool show = previewHover != null;
+            if (displays[1].gameObject.activeSelf != show) { displays[1].gameObject.SetActive(show); displayNeon[1].gameObject.SetActive(show); }
+            if (!show)
             {
                 if (strip.gameObject.activeSelf) strip.gameObject.SetActive(false);
-                Ui.SetText(displayLabels[1], slotsFor != null ? slotsFor.code : "");
                 return false;
             }
             if (!strip.gameObject.activeSelf) strip.gameObject.SetActive(true);

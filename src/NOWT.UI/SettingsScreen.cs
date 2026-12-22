@@ -688,7 +688,6 @@ namespace NOWT.UI
             Image wash = Ui.Image(t, "Wash", new Color(0f, 0f, 0f, SettingsWash));
             Ui.Fill(wash.rectTransform);
             wash.raycastTarget = true; // the menu underneath doesn't take clicks
-            SortieCrt.Screen(t);
 
             // header
             headBack = MenuKit.Box(t, "HeadBack", 80, 44, 44, 44, MenuKit.Card);
@@ -858,7 +857,7 @@ namespace NOWT.UI
             groupScroll.horizontal = false;
             groupScroll.movementType = ScrollRect.MovementType.Clamped;
             groupScroll.scrollSensitivity = 46f;
-            groupFade = MenuKit.Box(t, "GroupMore", 80, 0, 300, 3, MenuKit.A(Neon.Green, 0.5f));
+            groupFade = MenuKit.Box(t, "GroupMore", 80, 0, 300, 3, Neon.Faint(0.5f));
             groupFrame = NBox(t, "GroupFrame", 64, 182, 332, 100, out _, Cut).rectTransform; // the cut box round the group list
             groupFrame.SetAsFirstSibling();
             for (int i = 0; i < 8; i++) optGroupBtns.Add(MakeGroupBtn(groupContent, i, 52, 56));
@@ -883,12 +882,12 @@ namespace NOWT.UI
             optScroll.horizontal = false;
             optScroll.movementType = ScrollRect.MovementType.Clamped;
             optScroll.scrollSensitivity = 46f;
-            optFade = MenuKit.Box(optPanel, "More", 30, 0, PW - 60, 2, MenuKit.A(Neon.Green, 0.35f)); // "more below": only while the list can scroll further down
+            optFade = MenuKit.Box(optPanel, "More", 30, 0, PW - 60, 2, Neon.Faint(0.35f)); // "more below": only while the list can scroll further down
             for (int i = 0; i < 10; i++) optRows.Add(MakeOptRow(optRowsRoot));
 
             keyPanel = MenuKit.Box(t, "KeyPanel", 1328, 196, 512, 470, S.BoxBg).rectTransform;
-            MenuKit.Box(keyPanel, "Bar", 0, 0, 4, 48, Neon.Green);
-            MenuKit.Box(keyPanel, "Rule", 0, 46, 512, 2, Neon.Green);
+            MenuKit.Box(keyPanel, "Bar", 0, 0, 4, 48, S.Gold);
+            MenuKit.Box(keyPanel, "Rule", 0, 46, 512, 2, Neon.Line);
             L(keyPanel, "Title", 20, S.White, 14, 0, 200, 48).text = Spaced("IN FLIGHT", 0.1f);
             L(keyPanel, "Hint", 11, S.Dim, 200, 0, 296, 48, TextAlignmentOptions.MidlineRight).text = "CLICK A KEY TO REBIND";
             for (int i = 0; i < 14; i++)
@@ -948,7 +947,7 @@ namespace NOWT.UI
             Image sh = MenuKit.Box(r.slider, "Hit", 0, 0, 190, 24, Color.clear);
             r.sTrack = sh.rectTransform;
             MenuKit.Box(r.slider, "Track", 0, 11, 190, 3, S.Edge);
-            r.sFill = MenuKit.Box(r.slider, "Fill", 0, 10, 0, 4, Neon.Green);
+            r.sFill = MenuKit.Box(r.slider, "Fill", 0, 10, 0, 4, S.Gold);
             r.sThumb = MenuKit.Box(r.slider, "Thumb", 0, 5, 14, 14, S.Gold);
             r.value = L(r.slider, "Value", 21, S.White, 200, -4, 108, 32, TextAlignmentOptions.MidlineRight);
             r.value.enableAutoSizing = true; r.value.fontSizeMin = 13; r.value.fontSizeMax = 21;
@@ -1004,7 +1003,7 @@ namespace NOWT.UI
                 Image mh = MenuKit.Box(r.color, "Hit", 20, y, 214, 24, Color.clear);
                 m.track = mh.rectTransform;
                 MenuKit.Box(r.color, "Track", 20, y + 11, 214, 3, S.Edge);
-                m.fill = MenuKit.Box(r.color, "Fill", 20, y + 10, 0, 4, Neon.Green);
+                m.fill = MenuKit.Box(r.color, "Fill", 20, y + 10, 0, 4, S.Gold);
                 m.thumb = MenuKit.Box(r.color, "Thumb", 20, y + 5, 14, 14, S.Gold);
                 m.value = L(r.color, "Value", 18, S.White, 240, y - 4, 60, 32, TextAlignmentOptions.MidlineRight);
                 m.hit = MenuKit.Hit(mh, null);
@@ -1705,7 +1704,7 @@ namespace NOWT.UI
                             m.fill.rectTransform.sizeDelta = new Vector2(214 * f, 4);
                             m.thumb.rectTransform.anchoredPosition = new Vector2(20 + 214 * f - 7, m.thumb.rectTransform.anchoredPosition.y);
                             m.thumb.color = !en ? S.Faint : m.hit.hover ? Neon.GoldCore : S.Gold;
-                            m.fill.color = en ? Neon.Green : S.Faint;
+                            m.fill.color = en ? S.Gold : S.Faint;
                             Ui.SetText(m.value, Mathf.RoundToInt(f * 255f).ToString());
                         }
                         break;
@@ -1732,7 +1731,7 @@ namespace NOWT.UI
                         r.sFill.rectTransform.sizeDelta = new Vector2(190 * f, 4);
                         r.sThumb.rectTransform.anchoredPosition = new Vector2(190 * f - 7, -5);
                         r.sThumb.color = !en ? S.Faint : r.sliderHit.hover ? Neon.GoldCore : S.Gold;
-                        r.sFill.color = en ? Neon.Green : S.Faint;
+                        r.sFill.color = en ? S.Gold : S.Faint;
                         Ui.SetText(r.value, o.Fmt != null ? o.Fmt(v) : v.ToString("F" + o.Dec) + o.Unit);
                         break;
                     }
@@ -1787,8 +1786,8 @@ namespace NOWT.UI
             {
                 if (u.row == null) continue;
                 bool sel = u.row == selected;
-                u.bg.color = sel ? MenuKit.A(Neon.Green, 0.12f) : u.hit.hover ? MenuKit.A(S.White, 0.04f) : Color.clear;
-                u.bar.color = sel ? Neon.Green : Color.clear;
+                u.bg.color = sel ? Neon.Faint(0.12f) : u.hit.hover ? MenuKit.A(S.White, 0.04f) : Color.clear;
+                u.bar.color = sel ? S.Gold : Color.clear;
                 for (int i = 0; i < 2; i++)
                 {
                     SlotUi s = u.slots[i];

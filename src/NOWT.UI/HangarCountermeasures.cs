@@ -77,7 +77,7 @@ namespace NOWT.UI
             // livery: a slightly darker band at the bottom of the same box, almost blending into it
             Image lv = MenuKit.Box(cmBox, "Livery", 2, 0, HpW - 4, LiveryH - 2, new Color32(0x12, 0x14, 0x17, 255));
             liveryPart = lv.rectTransform;
-            MenuKit.Box(liveryPart, "Line", 0, 0, HpW - 4, 2, MenuKit.A(Neon.Green, 0.18f));
+            MenuKit.Box(liveryPart, "Line", 0, 0, HpW - 4, 2, Neon.Faint(0.18f));
             Lbl(liveryPart, "LIVERY", 22, 16);
             Image btn = MenuKit.Box(liveryPart, "Choose", 22, 46, HpW - 48, 46, Color.clear);
             liveryHit = MenuKit.Hit(btn, () => SelectSlot(0));

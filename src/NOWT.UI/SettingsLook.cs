@@ -20,7 +20,7 @@ namespace NOWT.UI
         /// <summary>The boards' 60% black wash as it looks: the game blends in linear space, where 0.6 darkens far less.</summary>
         internal static float SettingsWash => QualitySettings.activeColorSpace == ColorSpace.Linear ? 1f - Mathf.Pow(0.4f, 2.2f) : 0.6f;
 
-        internal static readonly Color RowLine = MenuKit.A(Neon.Green, 0.16f);
+        internal static readonly Color RowLine = Neon.Faint(0.16f);
 
         /// <summary>A Saira label (MenuKit.Label's signature, so the screen's calls stay as they were).</summary>
         internal static TextMeshProUGUI L(Transform p, string name, float size, Color c, float x, float y, float w, float h,
