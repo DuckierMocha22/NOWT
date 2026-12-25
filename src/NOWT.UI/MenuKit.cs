@@ -50,6 +50,7 @@ namespace NOWT.UI
             scaler.matchWidthOrHeight = 0.5f;
             root.AddComponent<AspectFit>();
             root.AddComponent<GraphicRaycaster>();
+            root.AddComponent<MenuMark>();
             return root;
         }
 
