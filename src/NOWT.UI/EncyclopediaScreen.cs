@@ -141,7 +141,9 @@ namespace NOWT.UI
         private static Image headBack, prevBtn, nextBtn, backBtn;
         private static Hit headBackHit, prevHit, nextHit, backHit;
 
-        private const float CardX = 520, CardW = 880, SpecX = 1480, SpecW = 360;
+        private const float CardW = 880, SpecW = 360;
+        private static float CardX => (MenuKit.Wide - CardW) / 2f;
+        private static float SpecX => MenuKit.Right - SpecW;
 
         private static void Build()
         {
@@ -152,7 +154,7 @@ namespace NOWT.UI
             shade.raycastTarget = false; // the game's camera still reads the mouse
             for (int i = 0; i < 10; i++) // bottom fade under the unit card
             {
-                Image f = MenuKit.Box(t, "Fade", -400, 740 + i * 34, 2720, 34, new Color(8 / 255f, 10 / 255f, 12 / 255f, 0.07f * (i + 1)));
+                Image f = MenuKit.Box(t, "Fade", -400, 740 + i * 34, MenuKit.Wide + 800, 34, new Color(8 / 255f, 10 / 255f, 12 / 255f, 0.07f * (i + 1)));
                 f.raycastTarget = false;
             }
 
@@ -222,7 +224,7 @@ namespace NOWT.UI
             string lr = MissionsScreen.Has("←→") ? "← →" : "LEFT RIGHT", ud = MissionsScreen.Has("↑↓") ? "↑ ↓" : "UP DOWN";
             float hx = MissionsScreen.Hint(t, 80, 997, lr, "PREVIOUS / NEXT");
             MissionsScreen.Hint(t, hx + 22, 997, ud, "CATEGORY");
-            backBtn = MenuKit.Box(t, "Back", 1690, 976, 150, 60, MenuKit.Card);
+            backBtn = MenuKit.Box(t, "Back", MenuKit.Right - 150, 976, 150, 60, MenuKit.Card);
             Image esc = MenuKit.Box(backBtn.transform, "Key", 30, 21, 28, 18, MenuKit.A(MenuKit.Text, 0.1f));
             MenuKit.Label(esc.transform, "T", 11, MenuKit.Text, 0, 0, 28, 18, TextAlignmentOptions.Center).text = "ESC";
             MenuKit.Label(backBtn.transform, "L", 20, MenuKit.Text, 66, 0, 80, 60).text = "<cspace=0.1em>BACK</cspace>";
