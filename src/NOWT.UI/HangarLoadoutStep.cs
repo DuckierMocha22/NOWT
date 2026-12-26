@@ -134,6 +134,7 @@ namespace NOWT.UI
             BuildCargo(p);
             BuildDisplay(p, 1, DispX, BodyY, DispW, DispH);
             BuildStrip(displays[1]);
+            BuildWeaponText(p);
 
             toAircraftBtn = MakeBtn(p, "ToAircraft", Pad, FootY, BtnH, "‹ AIRCRAFT", false, () => GoTo(0), shape: Shape.Back);
             loadoutLine = S.Label(p, "Summary", Fc.Wide, 20, S.Dim, 560, FootY, W - 1120, BtnH, 0.14f, TextAlignmentOptions.Center);
@@ -281,6 +282,7 @@ namespace NOWT.UI
             DrawCargo(); // over the type menu and the list while it is open
             SetDisplaySize(1, DispW, DispH);
             previewInset = DrawStrip() ? StripH : 0f;
+            ShowWeaponText(previewHover);
 
             // after a weapon or livery change, film the hangar aircraft again once it carries the new loadout
             string s2 = sig.ToString();
