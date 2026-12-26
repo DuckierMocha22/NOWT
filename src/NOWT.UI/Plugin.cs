@@ -60,6 +60,7 @@ namespace NOWT.UI
             Hooks.OnLateUpdate("Workshop screen", 124, WorkshopScreen.LateUpdate);
             Hooks.OnLateUpdate("Encyclopedia screen", 126, EncyclopediaScreen.LateUpdate);
             Hooks.OnLateUpdate("Settings screen", 125, SettingsScreen.LateUpdate);
+            Hooks.OnLateUpdate("Game notices", 127, GameNotices.LateUpdate); // after the menus: the game's popups they cover
             Hooks.OnLateUpdate("Boot curtain", 130, BootCurtain.LateUpdate); // after the menu world has moved on this frame
             Hooks.OnLateUpdate("Typing guard", 140, TypingGuard.LateUpdate); // game binds off while a NOWT text field has the cursor
 
